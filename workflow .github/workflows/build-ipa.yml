@@ -1,1 +1,36 @@
+name: Build TOOLS ENGINE IPA
 
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout kode
+        uses: actions/checkout@v4
+
+      - name: Build Archive iOS
+        run: |
+          xcodebuild clean archive \
+            -project Edhita.xcodeproj \
+            -scheme Edhita \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath $PWD/build/TOOLS_ENGINE.xcarchive \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Bungkus menjadi file IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/TOOLS_ENGINE.xcarchive/Products/Applications/*.app Payload/
+          zip -r TOOLS_ENGINE.ipa Payload
+
+      - name: Upload Artifact IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: TOOLS_ENGINE-IPA
+          path: TOOLS_ENGINE.ipa
