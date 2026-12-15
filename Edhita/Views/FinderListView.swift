@@ -44,7 +44,6 @@ struct FinderListView: View {
                 }
             }
             .listStyle(.plain)
-            AdBannerView()
         }
         .navigationTitle(list.url.lastPathComponent)
         .navigationBarTitleDisplayMode(.inline)
