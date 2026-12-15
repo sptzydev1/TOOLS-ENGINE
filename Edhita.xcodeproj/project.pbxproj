@@ -14,8 +14,6 @@
 		9B376946288D8D47002392EB /* EdhitaUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B376945288D8D47002392EB /* EdhitaUITests.swift */; };
 		9B376948288D8D47002392EB /* EdhitaUITestsLaunchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B376947288D8D47002392EB /* EdhitaUITestsLaunchTests.swift */; };
 		9B8142C02F13D2810012359C /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 9B8142BF2F13D2810012359C /* PrivacyInfo.xcprivacy */; };
-		9B8FD48F2B0A4976009950B9 /* AdManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B8FD48E2B0A4976009950B9 /* AdManager.swift */; };
-		9B8FD4922B0A4A56009950B9 /* GoogleMobileAds in Frameworks */ = {isa = PBXBuildFile; productRef = 9B8FD4912B0A4A56009950B9 /* GoogleMobileAds */; };
 		9BFAF5CB288EDAB400AE31AC /* FinderList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BFAF5CA288EDAB400AE31AC /* FinderList.swift */; };
 		9BFAF5CD288EDAC000AE31AC /* FinderItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BFAF5CC288EDAC000AE31AC /* FinderItem.swift */; };
 		9BFAF5CF2890213200AE31AC /* FinderListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BFAF5CE2890213200AE31AC /* FinderListView.swift */; };
@@ -37,9 +35,10 @@
 		9BFDA6CC289BC3EF007EE921 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 9BFDA6CE289BC3EF007EE921 /* InfoPlist.strings */; };
 		9BFDA6D3289BE9F8007EE921 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BFDA6D2289BE9F8007EE921 /* AppDelegate.swift */; };
 		9BFDA6D5289BEAAB007EE921 /* Constants.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BFDA6D4289BEAAB007EE921 /* Constants.swift */; };
-		9BFDA6D9289BEB5C007EE921 /* AdBannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BFDA6D8289BEB5C007EE921 /* AdBannerView.swift */; };
 		9BFDA6DC289BF6EB007EE921 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 9BFDA6DE289BF6EB007EE921 /* Localizable.strings */; };
 		9BFDA6E1289D3C8C007EE921 /* PlaceholderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BFDA6E0289D3C8C007EE921 /* PlaceholderView.swift */; };
+		9BTE00012F14000100112233 /* RobloxEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BTE00022F14000100112233 /* RobloxEngine.swift */; };
+		9BTE00032F14000100112233 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BTE00042F14000100112233 /* ContentView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -70,7 +69,6 @@
 		9B376945288D8D47002392EB /* EdhitaUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EdhitaUITests.swift; sourceTree = "<group>"; };
 		9B376947288D8D47002392EB /* EdhitaUITestsLaunchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EdhitaUITestsLaunchTests.swift; sourceTree = "<group>"; };
 		9B8142BF2F13D2810012359C /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
-		9B8FD48E2B0A4976009950B9 /* AdManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdManager.swift; sourceTree = "<group>"; };
 		9BFAF5CA288EDAB400AE31AC /* FinderList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinderList.swift; sourceTree = "<group>"; };
 		9BFAF5CC288EDAC000AE31AC /* FinderItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinderItem.swift; sourceTree = "<group>"; };
 		9BFAF5CE2890213200AE31AC /* FinderListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinderListView.swift; sourceTree = "<group>"; };
@@ -92,10 +90,11 @@
 		9BFDA6D1289BE8C1007EE921 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		9BFDA6D2289BE9F8007EE921 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		9BFDA6D4289BEAAB007EE921 /* Constants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Constants.swift; sourceTree = "<group>"; };
-		9BFDA6D8289BEB5C007EE921 /* AdBannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdBannerView.swift; sourceTree = "<group>"; };
 		9BFDA6DD289BF6EB007EE921 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		9BFDA6DF289BF6EC007EE921 /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/Localizable.strings; sourceTree = "<group>"; };
 		9BFDA6E0289D3C8C007EE921 /* PlaceholderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceholderView.swift; sourceTree = "<group>"; };
+		9BTE00022F14000100112233 /* RobloxEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RobloxEngine.swift; sourceTree = "<group>"; };
+		9BTE00042F14000100112233 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -103,7 +102,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				9B8FD4922B0A4A56009950B9 /* GoogleMobileAds in Frameworks */,
 				9BFDA6B128928604007EE921 /* Ink in Frameworks */,
 				9BFDA6C4289AB0B6007EE921 /* Introspect in Frameworks */,
 			);
@@ -153,6 +151,7 @@
 				9B376954288D8E1E002392EB /* Models */,
 				9B376955288D8E25002392EB /* Views */,
 				9B37692A288D8D46002392EB /* EdhitaApp.swift */,
+				9BTE00022F14000100112233 /* RobloxEngine.swift */,
 				9BFDA6D2289BE9F8007EE921 /* AppDelegate.swift */,
 				9B37692E288D8D47002392EB /* Assets.xcassets */,
 				9B376930288D8D47002392EB /* Preview Content */,
@@ -197,7 +196,6 @@
 				9BFDA6BC28991698007EE921 /* FontManager.swift */,
 				9BFDA6BE28995123007EE921 /* Settings.swift */,
 				9BFDA6D4289BEAAB007EE921 /* Constants.swift */,
-				9B8FD48E2B0A4976009950B9 /* AdManager.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -205,6 +203,7 @@
 		9B376955288D8E25002392EB /* Views */ = {
 			isa = PBXGroup;
 			children = (
+				9BTE00042F14000100112233 /* ContentView.swift */,
 				9BFAF5CE2890213200AE31AC /* FinderListView.swift */,
 				9BFDA6B428966785007EE921 /* MoveListView.swift */,
 				9BFAF5D02890213D00AE31AC /* FinderItemView.swift */,
@@ -216,7 +215,6 @@
 				9BFDA6BA289914A4007EE921 /* FontSettingsView.swift */,
 				9BFDA6C0289A99C2007EE921 /* ActivityView.swift */,
 				9BFDA6C5289AB1D1007EE921 /* AccessoryView.swift */,
-				9BFDA6D8289BEB5C007EE921 /* AdBannerView.swift */,
 				9BFDA6E0289D3C8C007EE921 /* PlaceholderView.swift */,
 			);
 			path = Views;
@@ -241,7 +239,6 @@
 			packageProductDependencies = (
 				9BFDA6B028928604007EE921 /* Ink */,
 				9BFDA6C3289AB0B6007EE921 /* Introspect */,
-				9B8FD4912B0A4A56009950B9 /* GoogleMobileAds */,
 			);
 			productName = Edhita;
 			productReference = 9B376927288D8D46002392EB /* Edhita.app */;
@@ -319,7 +316,6 @@
 			packageReferences = (
 				9BFDA6AF28928604007EE921 /* XCRemoteSwiftPackageReference "Ink" */,
 				9BFDA6C2289AB0B6007EE921 /* XCRemoteSwiftPackageReference "SwiftUI-Introspect" */,
-				9B8FD4902B0A4A56009950B9 /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */,
 			);
 			productRefGroup = 9B376928288D8D46002392EB /* Products */;
 			projectDirPath = "";
@@ -367,6 +363,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				9BTE00012F14000100112233 /* RobloxEngine.swift in Sources */,
+				9BTE00032F14000100112233 /* ContentView.swift in Sources */,
 				9BFDA6B32895FC95007EE921 /* PromptView.swift in Sources */,
 				9BFDA6B928981A76007EE921 /* SafariView.swift in Sources */,
 				9B37692B288D8D46002392EB /* EdhitaApp.swift in Sources */,
@@ -382,10 +380,8 @@
 				9BFAF5D12890213D00AE31AC /* FinderItemView.swift in Sources */,
 				9BFDA6BD28991698007EE921 /* FontManager.swift in Sources */,
 				9BFDA6AB28915D46007EE921 /* PreviewWebView.swift in Sources */,
-				9BFDA6D9289BEB5C007EE921 /* AdBannerView.swift in Sources */,
 				9BFDA6D3289BE9F8007EE921 /* AppDelegate.swift in Sources */,
 				9BFDA6BB289914A4007EE921 /* FontSettingsView.swift in Sources */,
-				9B8FD48F2B0A4976009950B9 /* AdManager.swift in Sources */,
 				9BFDA6E1289D3C8C007EE921 /* PlaceholderView.swift in Sources */,
 				9BFDA6D5289BEAAB007EE921 /* Constants.swift in Sources */,
 			);
@@ -735,14 +731,6 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		9B8FD4902B0A4A56009950B9 /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/googleads/swift-package-manager-google-mobile-ads.git";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 12.0.0;
-			};
-		};
 		9BFDA6AF28928604007EE921 /* XCRemoteSwiftPackageReference "Ink" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/JohnSundell/Ink.git";
@@ -762,11 +750,6 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		9B8FD4912B0A4A56009950B9 /* GoogleMobileAds */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 9B8FD4902B0A4A56009950B9 /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */;
-			productName = GoogleMobileAds;
-		};
 		9BFDA6B028928604007EE921 /* Ink */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 9BFDA6AF28928604007EE921 /* XCRemoteSwiftPackageReference "Ink" */;
