@@ -178,7 +178,7 @@ struct MainEngineTabView: View {
                     Label("About", systemImage: "info.circle.fill")
                 }
         }
-        .tint(.cyan)
+        .accentColor(.cyan)
         .fileImporter(
             isPresented: $showFilePicker,
             allowedContentTypes: [.item],
@@ -195,7 +195,7 @@ struct MainEngineTabView: View {
     }
 
     private var homeNavigationStack: some View {
-        NavigationStack {
+        NavigationView {
             ZStack {
                 EngineTheme.darkCanvas.ignoresSafeArea()
 
@@ -209,7 +209,9 @@ struct MainEngineTabView: View {
                             .padding(.top, 2)
 
                         ForEach(ToolFeatureRoute.allCases) { route in
-                            NavigationLink(value: route) {
+                            NavigationLink(
+                                destination: featureDetailPage(for: route)
+                            ) {
                                 featureTile(route)
                             }
                             .buttonStyle(.plain)
@@ -220,11 +222,9 @@ struct MainEngineTabView: View {
             }
             .navigationTitle("TOOLS ENGINE")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarColorScheme(.dark, for: .navigationBar)
-            .navigationDestination(for: ToolFeatureRoute.self) { route in
-                featureDetailPage(for: route)
-            }
+            .applyDarkNavBar()
         }
+        .navigationViewStyle(.stack)
     }
 
     private var bannerCard: some View {
@@ -313,7 +313,7 @@ struct MainEngineTabView: View {
         }
         .navigationTitle(route.rawValue)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarColorScheme(.dark, for: .navigationBar)
+        .applyDarkNavBar()
     }
 
     private var searchUserPage: some View {
@@ -470,7 +470,7 @@ struct MainEngineTabView: View {
             TextEditor(text: $spoofInputText)
                 .frame(height: 110)
                 .foregroundStyle(EngineTheme.inkDark)
-                .scrollContentBackground(.hidden)
+                .hideScrollContentBackground()
                 .background(EngineTheme.softSurface)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(EngineTheme.borderLine))
@@ -519,7 +519,7 @@ struct MainEngineTabView: View {
             TextEditor(text: $permIdsText)
                 .frame(height: 85)
                 .foregroundStyle(EngineTheme.inkDark)
-                .scrollContentBackground(.hidden)
+                .hideScrollContentBackground()
                 .background(EngineTheme.softSurface)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(EngineTheme.borderLine))
@@ -600,7 +600,7 @@ struct MainEngineTabView: View {
                 SecureField("Cookie .ROBLOSECURITY", text: $cookie)
                     .textFieldStyle(.roundedBorder)
                     .foregroundStyle(EngineTheme.inkDark)
-                    .onChange(of: cookie) { _, v in
+                    .onChange(of: cookie) { v in
                         KeychainStore.save(key: "roblox_cookie", value: v)
                     }
 
@@ -618,7 +618,7 @@ struct MainEngineTabView: View {
                 SecureField("API Key (x-api-key)", text: $apiKey)
                     .textFieldStyle(.roundedBorder)
                     .foregroundStyle(EngineTheme.inkDark)
-                    .onChange(of: apiKey) { _, v in
+                    .onChange(of: apiKey) { v in
                         KeychainStore.save(key: "roblox_apikey", value: v)
                     }
 
@@ -656,7 +656,7 @@ struct MainEngineTabView: View {
     }
 
     private var aboutNavigationStack: some View {
-        NavigationStack {
+        NavigationView {
             ZStack {
                 EngineTheme.darkCanvas.ignoresSafeArea()
 
@@ -703,8 +703,9 @@ struct MainEngineTabView: View {
             }
             .navigationTitle("About")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarColorScheme(.dark, for: .navigationBar)
+            .applyDarkNavBar()
         }
+        .navigationViewStyle(.stack)
     }
 
     private func whitePageCard<Content: View>(
@@ -939,7 +940,7 @@ struct MainEngineTabView: View {
             }
         }
 
-        if let reportURL = try? engine.saveUploadReport(reports, folderName: cfg.2) {
+        if let reportURL = try? await engine.saveUploadReport(reports, folderName: cfg.2) {
             appendLog("Laporan JSON: \(reportURL.lastPathComponent)")
         }
     }
@@ -996,7 +997,7 @@ struct MainEngineTabView: View {
             }
         }
 
-        if !failedAll.isEmpty, let failURL = try? engine.saveFailedPermissions(failedAll, subjectId: subId) {
+        if !failedAll.isEmpty, let failURL = try? await engine.saveFailedPermissions(failedAll, subjectId: subId) {
             appendLog("ID gagal disimpan: \(failURL.lastPathComponent)")
         }
         appendLog("Permission selesai: \(okTotal)/\(ids.count) sukses, \(failedAll.count) gagal.")
@@ -1040,5 +1041,25 @@ struct MainEngineTabView: View {
 
         spoofSummary = "Selesai: \(ok) berhasil, \(fail) gagal (Documents/SPOOF)"
         appendLog(spoofSummary)
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func hideScrollContentBackground() -> some View {
+        if #available(iOS 16.0, *) {
+            self.scrollContentBackground(.hidden)
+        } else {
+            self
+        }
+    }
+
+    @ViewBuilder
+    func applyDarkNavBar() -> some View {
+        if #available(iOS 16.0, *) {
+            self.toolbarColorScheme(.dark, for: .navigationBar)
+        } else {
+            self
+        }
     }
 }
