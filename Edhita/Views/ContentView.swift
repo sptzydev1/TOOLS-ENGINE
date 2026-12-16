@@ -1,5 +1,162 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import UserNotifications
+
+// MARK: - Pengelola Notifikasi & Background iOS
+
+private final class AppNotificationManager: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = AppNotificationManager()
+
+    var onSelectRoute: ((ToolFeatureRoute?) -> Void)?
+    private var pendingRoute: ToolFeatureRoute?
+    private var isAuthorized = false
+
+    override private init() {
+        super.init()
+        UNUserNotificationCenter.current().delegate = self
+    }
+
+    func requestPermissionIfNeeded(completion: ((Bool) -> Void)? = nil) {
+        let center = UNUserNotificationCenter.current()
+        center.getNotificationSettings { settings in
+            switch settings.authorizationStatus {
+            case .authorized, .provisional:
+                self.isAuthorized = true
+                DispatchQueue.main.async { completion?(true) }
+            case .notDetermined:
+                center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+                    self.isAuthorized = granted
+                    DispatchQueue.main.async { completion?(granted) }
+                }
+            default:
+                self.isAuthorized = false
+                DispatchQueue.main.async { completion?(false) }
+            }
+        }
+    }
+
+    func setRouteHandler(_ handler: @escaping (ToolFeatureRoute?) -> Void) {
+        onSelectRoute = handler
+        if let route = pendingRoute {
+            pendingRoute = nil
+            DispatchQueue.main.async { handler(route) }
+        }
+    }
+
+    func postProcessNotification(
+        title: String,
+        body: String,
+        route: ToolFeatureRoute?,
+        identifier: String? = nil,
+        isFinal: Bool = false
+    ) {
+        let deliver: () -> Void = {
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = body
+            content.sound = isFinal ? .default : nil
+            if let route = route {
+                content.userInfo = ["route": route.rawValue]
+            }
+
+            let id = identifier ?? "tools_engine_\(UUID().uuidString)"
+            let request = UNNotificationRequest(identifier: id, content: content, trigger: nil)
+            UNUserNotificationCenter.current().add(request, withCompletionHandler: nil)
+        }
+
+        if isAuthorized {
+            deliver()
+        } else {
+            requestPermissionIfNeeded { granted in
+                if granted { deliver() }
+            }
+        }
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        if #available(iOS 14.0, *) {
+            completionHandler([.banner, .sound, .list])
+        } else {
+            completionHandler([.alert, .sound])
+        }
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        let rawRoute = response.notification.request.content.userInfo["route"] as? String
+        let matched = rawRoute.flatMap { ToolFeatureRoute(rawValue: $0) }
+        if let handler = onSelectRoute {
+            DispatchQueue.main.async { handler(matched) }
+        } else {
+            pendingRoute = matched
+        }
+        completionHandler()
+    }
+}
+
+private final class BackgroundTaskGuard {
+    private var taskId: UIBackgroundTaskIdentifier = .invalid
+
+    func begin(name: String, onExpiration: (() -> Void)? = nil) {
+        end()
+        taskId = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
+            onExpiration?()
+            self?.end()
+        }
+    }
+
+    func end() {
+        if taskId != .invalid {
+            UIApplication.shared.endBackgroundTask(taskId)
+            taskId = .invalid
+        }
+    }
+}
+
+// MARK: - Struktur Penyimpanan Internal: <NamaAplikasi>/<Folder>/<File>
+
+private enum AppStorageLayout {
+    static let appFolderName = "TOOLS ENGINE"
+
+    static func appRootURL() throws -> URL {
+        guard let docsURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
+            throw NSError(
+                domain: "AppStorageLayout",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Folder Documents tidak tersedia."]
+            )
+        }
+        let root = docsURL.appendingPathComponent(appFolderName, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        return root
+    }
+
+    static func folderURL(_ subFolder: String) throws -> URL {
+        let sanitized = subFolder
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "/", with: "_")
+        let folder = try appRootURL().appendingPathComponent(sanitized.isEmpty ? "General" : sanitized, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
+    static func fileURL(folder: String, fileName: String) throws -> URL {
+        try folderURL(folder).appendingPathComponent(fileName, isDirectory: false)
+    }
+
+    static func spoofFolderURL(isRbxml: Bool) throws -> URL {
+        try folderURL(isRbxml ? "SPOOF_RBXM" : "SPOOF_AUDIO")
+    }
+}
+
+// MARK: - Tema & Rute
 
 private enum EngineTheme {
     static let darkCanvas = Color(red: 0.04, green: 0.06, blue: 0.10)
@@ -33,11 +190,11 @@ private enum ToolFeatureRoute: String, CaseIterable, Identifiable {
         case .searchUser: return "Cek ID, username, friends, followers, following, inventory & profil"
         case .placeCreator: return "Buat place baru untuk akun pribadi atau komunitas"
         case .assetUploader: return "Unggah animasi, model, audio, atau decal via Open Cloud"
-        case .spoofDownloader: return "Unduh audio (.mp3) & RBXM (.rbxm) ke folder Documents/SPOOF"
+        case .spoofDownloader: return "Simpan ke Documents/TOOLS ENGINE/SPOOF_AUDIO atau SPOOF_RBXM"
         case .assetPermissions: return "Grant akses Use batch dengan retry & fallback satuan"
         case .voiceManager: return "Cek, aktifkan, atau nonaktifkan Voice Chat Universe"
         case .avatarR6: return "Cek atau ubah mode avatar MorphToR6 / PlayerChoice"
-        case .credentialsLog: return "Kelola .ROBLOSECURITY, API Key & pantau log eksekusi"
+        case .credentialsLog: return "Kelola .ROBLOSECURITY, API Key, penyimpanan & pantau log"
         }
     }
 
@@ -109,6 +266,9 @@ struct RootContainerView: View {
             }
         }
         .preferredColorScheme(.dark)
+        .onAppear {
+            AppNotificationManager.shared.requestPermissionIfNeeded()
+        }
         .task {
             try? await Task.sleep(nanoseconds: 1_800_000_000)
             withAnimation(.easeInOut(duration: 0.35)) {
@@ -172,14 +332,18 @@ struct SplashScreenView: View {
 
 struct MainEngineTabView: View {
     private let engine = RobloxEngine()
+    private let bgGuard = BackgroundTaskGuard()
 
     @State private var cookie: String = KeychainStore.load(key: "roblox_cookie")
     @State private var apiKey: String = KeychainStore.load(key: "roblox_apikey")
     @State private var cookieStatus: String = "Belum dicek"
     @State private var apiKeyStatus: String = "Belum dicek"
 
+    @State private var selectedTab = 0
+    @State private var activeRoute: ToolFeatureRoute? = nil
     @State private var isBusy = false
     @State private var logs: [String] = []
+    @State private var storagePathPreview: String = "Documents/TOOLS ENGINE"
 
     @State private var searchQuery = ""
     @State private var searchOutput = ""
@@ -211,18 +375,27 @@ struct MainEngineTabView: View {
     @State private var universeIdsText = ""
 
     var body: some View {
-        TabView {
+        TabView(selection: $selectedTab) {
             homeNavigationStack
+                .tag(0)
                 .tabItem {
                     Label("Home", systemImage: "house.fill")
                 }
 
             aboutNavigationStack
+                .tag(1)
                 .tabItem {
                     Label("About", systemImage: "info.circle.fill")
                 }
         }
         .accentColor(EngineTheme.cyanAcc)
+        .onAppear {
+            refreshStoragePreview()
+            AppNotificationManager.shared.setRouteHandler { route in
+                selectedTab = 0
+                activeRoute = route
+            }
+        }
         .fileImporter(
             isPresented: $showFilePicker,
             allowedContentTypes: [.item],
@@ -242,6 +415,24 @@ struct MainEngineTabView: View {
         NavigationView {
             ZStack {
                 EngineTheme.darkCanvas.ignoresSafeArea()
+
+                NavigationLink(
+                    isActive: Binding(
+                        get: { activeRoute != nil },
+                        set: { if !$0 { activeRoute = nil } }
+                    ),
+                    destination: {
+                        Group {
+                            if let route = activeRoute {
+                                featureDetailPage(for: route)
+                            } else {
+                                EmptyView()
+                            }
+                        }
+                    },
+                    label: { EmptyView() }
+                )
+                .hidden()
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
@@ -264,9 +455,9 @@ struct MainEngineTabView: View {
                         .padding(.top, 4)
 
                         ForEach(ToolFeatureRoute.allCases) { route in
-                            NavigationLink(
-                                destination: featureDetailPage(for: route)
-                            ) {
+                            Button {
+                                activeRoute = route
+                            } label: {
                                 featureTile(route)
                             }
                             .buttonStyle(.plain)
@@ -303,9 +494,10 @@ struct MainEngineTabView: View {
                     Text("TOOLS ENGINE")
                         .font(.headline.bold())
                         .foregroundColor(EngineTheme.textPrimary)
-                    Text("Developer Workspace • @ikyy")
-                        .font(.caption2.weight(.medium))
+                    Text("Notifikasi • Background • \(storagePathPreview)")
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
                         .foregroundColor(EngineTheme.cyanAcc)
+                        .lineLimit(1)
                 }
 
                 Spacer()
@@ -324,7 +516,7 @@ struct MainEngineTabView: View {
                 }
             }
 
-            Text("Pilih modul di bawah untuk menjalankan otomasi akun, aset, place, dan konfigurasi Universe.")
+            Text("Setiap loop proses memunculkan notifikasi (tap untuk membuka modul), berjalan di latar belakang, dan menyimpan hasil ke folder aplikasi.")
                 .font(.caption)
                 .foregroundColor(EngineTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -443,7 +635,7 @@ struct MainEngineTabView: View {
     }
 
     private var placeCreatorPage: some View {
-        darkPageCard(title: "Pembuat Place", subtitle: "Buat place untuk akun pribadi atau komunitas") {
+        darkPageCard(title: "Pembuat Place", subtitle: "Buat place baru untuk akun pribadi atau komunitas") {
             styledSegmentedControl(
                 options: ["Akun Pribadi", "Komunitas (ID)"],
                 selectedIndex: Binding(
@@ -555,7 +747,10 @@ struct MainEngineTabView: View {
     }
 
     private var spoofDownloaderPage: some View {
-        darkPageCard(title: "Downloader Spoof", subtitle: "Simpan hasil ke folder Documents/SPOOF di iPhone") {
+        darkPageCard(
+            title: "Downloader Spoof",
+            subtitle: "Simpan ke Documents/TOOLS ENGINE/\(spoofIsRbxml ? "SPOOF_RBXM" : "SPOOF_AUDIO")"
+        ) {
             styledSegmentedControl(
                 options: ["Audio (.mp3)", "RBXM (.rbxm)"],
                 selectedIndex: Binding(
@@ -677,6 +872,42 @@ struct MainEngineTabView: View {
 
     private var credentialsLogPage: some View {
         VStack(spacing: 14) {
+            darkPageCard(title: "Penyimpanan & Izin iOS", subtitle: "Struktur direktori internal & izin notifikasi") {
+                Text("Root: \(storagePathPreview)")
+                    .font(.system(.caption2, design: .monospaced))
+                    .foregroundColor(EngineTheme.cyanAcc)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                HStack(spacing: 8) {
+                    Button {
+                        AppNotificationManager.shared.requestPermissionIfNeeded { granted in
+                            appendLog(granted ? "[OK] Izin notifikasi aktif." : "[ERR] Izin notifikasi ditolak di Settings.")
+                        }
+                    } label: {
+                        Text("Izin Notifikasi")
+                            .font(.caption.bold())
+                            .foregroundColor(.black)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(EngineTheme.cyanAcc)
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+
+                    Button {
+                        refreshStoragePreview()
+                        appendLog("[OK] Direktori \(storagePathPreview) siap.")
+                    } label: {
+                        Text("Siapkan Folder")
+                            .font(.caption.bold())
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(EngineTheme.purpleAcc)
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+                }
+            }
+
             darkPageCard(title: "Kredensial (Keychain)", subtitle: "Simpan .ROBLOSECURITY dan Open Cloud API Key") {
                 styledSecureField("Cookie .ROBLOSECURITY", text: $cookie)
                     .onChange(of: cookie) { v in
@@ -809,7 +1040,7 @@ struct MainEngineTabView: View {
         .navigationViewStyle(.stack)
     }
 
-    // MARK: - Komponen UI Kustom (Anti-Konflik Dark Mode iOS)
+    // MARK: - Komponen UI Kustom
 
     private func darkPageCard<Content: View>(
         title: String,
@@ -984,7 +1215,26 @@ struct MainEngineTabView: View {
         return EngineTheme.textPrimary
     }
 
-    // MARK: - Logika Engine
+    // MARK: - Penyimpanan File Hasil & Logika Engine
+
+    private func refreshStoragePreview() {
+        if let root = try? AppStorageLayout.appRootURL() {
+            storagePathPreview = "Documents/\(root.lastPathComponent)"
+        }
+    }
+
+    private func persistResultIntoAppFolder(sourceURL: URL, folderName: String, preferredFileName: String? = nil) throws -> URL {
+        let destName = preferredFileName ?? sourceURL.lastPathComponent
+        let destURL = try AppStorageLayout.fileURL(folder: folderName, fileName: destName)
+        let fm = FileManager.default
+        if fm.fileExists(atPath: destURL.path) {
+            try fm.removeItem(at: destURL)
+        }
+        if sourceURL.path != destURL.path {
+            try fm.copyItem(at: sourceURL, to: destURL)
+        }
+        return destURL
+    }
 
     private func appendLog(_ msg: String) {
         logs.append(msg)
@@ -1067,23 +1317,49 @@ struct MainEngineTabView: View {
             gid = parsed
         }
 
+        AppNotificationManager.shared.requestPermissionIfNeeded()
+        bgGuard.begin(name: "PlaceCreatorLoop")
         isBusy = true
-        defer { isBusy = false }
+        defer {
+            isBusy = false
+            bgGuard.end()
+        }
 
         var ok = 0
         for i in 1...count {
             do {
                 let created = try await engine.createUniverse(cookie: cookie, templatePlaceId: tplId, groupId: gid)
                 ok += 1
-                appendLog("[Place \(i)/\(count)] OK -> PlaceID: \(created.placeId), UniverseID: \(created.universeId)")
+                let line = "[Place \(i)/\(count)] OK -> PlaceID: \(created.placeId), UniverseID: \(created.universeId)"
+                appendLog(line)
+                AppNotificationManager.shared.postProcessNotification(
+                    title: "Pembuat Place (\(i)/\(count))",
+                    body: "PlaceID \(created.placeId) berhasil dibuat.",
+                    route: .placeCreator,
+                    identifier: "place_loop_progress"
+                )
             } catch {
                 appendLog("[Place \(i)/\(count)] Gagal -> \(error.localizedDescription)")
+                AppNotificationManager.shared.postProcessNotification(
+                    title: "Pembuat Place (\(i)/\(count))",
+                    body: "Gagal: \(error.localizedDescription)",
+                    route: .placeCreator,
+                    identifier: "place_loop_progress"
+                )
             }
             if i < count && delay > 0 {
                 try? await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000_000)
             }
         }
-        appendLog("Selesai buat place: \(ok)/\(count).")
+        let summary = "Selesai buat place: \(ok)/\(count)."
+        appendLog(summary)
+        AppNotificationManager.shared.postProcessNotification(
+            title: "Pembuat Place Selesai",
+            body: summary,
+            route: .placeCreator,
+            identifier: "place_loop_done",
+            isFinal: true
+        )
     }
 
     private func runVoice(mode: Int) async {
@@ -1092,18 +1368,37 @@ struct MainEngineTabView: View {
             appendLog("[ERR] Masukkan Universe ID angka.")
             return
         }
+        AppNotificationManager.shared.requestPermissionIfNeeded()
+        bgGuard.begin(name: "VoiceManagerLoop")
         isBusy = true
-        defer { isBusy = false }
+        defer {
+            isBusy = false
+            bgGuard.end()
+        }
 
         for (idx, uid) in ids.enumerated() {
             do {
                 if mode == 0 {
                     let active = try await engine.getVoiceEnabled(universeId: uid, cookie: cookie)
-                    appendLog("[Voice \(uid)] \(active ? "AKTIF (ON)" : "NONAKTIF (OFF)")")
+                    let statusText = active ? "AKTIF (ON)" : "NONAKTIF (OFF)"
+                    appendLog("[Voice \(uid)] \(statusText)")
+                    AppNotificationManager.shared.postProcessNotification(
+                        title: "Voice Chat (\(idx + 1)/\(ids.count))",
+                        body: "Universe \(uid): \(statusText)",
+                        route: .voiceManager,
+                        identifier: "voice_loop_progress"
+                    )
                 } else {
                     let enable = (mode == 1)
                     let active = try await engine.setVoiceEnabled(universeId: uid, enabled: enable, cookie: cookie)
-                    appendLog("[Voice \(uid)] -> \(active ? "AKTIF (ON)" : "NONAKTIF (OFF)")")
+                    let statusText = active ? "AKTIF (ON)" : "NONAKTIF (OFF)"
+                    appendLog("[Voice \(uid)] -> \(statusText)")
+                    AppNotificationManager.shared.postProcessNotification(
+                        title: "Voice Chat (\(idx + 1)/\(ids.count))",
+                        body: "Universe \(uid) -> \(statusText)",
+                        route: .voiceManager,
+                        identifier: "voice_loop_progress"
+                    )
                 }
             } catch {
                 appendLog("[Voice \(uid)] Error: \(error.localizedDescription)")
@@ -1112,6 +1407,13 @@ struct MainEngineTabView: View {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
             }
         }
+        AppNotificationManager.shared.postProcessNotification(
+            title: "Voice Chat Selesai",
+            body: "Diproses \(ids.count) Universe ID.",
+            route: .voiceManager,
+            identifier: "voice_loop_done",
+            isFinal: true
+        )
     }
 
     private func runAvatarR6(mode: Int) async {
@@ -1120,18 +1422,35 @@ struct MainEngineTabView: View {
             appendLog("[ERR] Masukkan Universe ID angka.")
             return
         }
+        AppNotificationManager.shared.requestPermissionIfNeeded()
+        bgGuard.begin(name: "AvatarR6Loop")
         isBusy = true
-        defer { isBusy = false }
+        defer {
+            isBusy = false
+            bgGuard.end()
+        }
 
         for (idx, uid) in ids.enumerated() {
             do {
                 if mode == 0 {
                     let av = try await engine.getAvatarType(universeId: uid, cookie: cookie)
                     appendLog("[Avatar \(uid)] \(av)")
+                    AppNotificationManager.shared.postProcessNotification(
+                        title: "Avatar R6 (\(idx + 1)/\(ids.count))",
+                        body: "Universe \(uid): \(av)",
+                        route: .avatarR6,
+                        identifier: "avatar_loop_progress"
+                    )
                 } else {
                     let target = (mode == 1) ? "MorphToR6" : "PlayerChoice"
                     let av = try await engine.setAvatarType(universeId: uid, mode: target, cookie: cookie)
                     appendLog("[Avatar \(uid)] -> \(av)")
+                    AppNotificationManager.shared.postProcessNotification(
+                        title: "Avatar R6 (\(idx + 1)/\(ids.count))",
+                        body: "Universe \(uid) -> \(av)",
+                        route: .avatarR6,
+                        identifier: "avatar_loop_progress"
+                    )
                 }
             } catch {
                 appendLog("[Avatar \(uid)] Error: \(error.localizedDescription)")
@@ -1140,6 +1459,13 @@ struct MainEngineTabView: View {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
             }
         }
+        AppNotificationManager.shared.postProcessNotification(
+            title: "Pengaturan Avatar Selesai",
+            body: "Diproses \(ids.count) Universe ID.",
+            route: .avatarR6,
+            identifier: "avatar_loop_done",
+            isFinal: true
+        )
     }
 
     private func runUploadAssets() async {
@@ -1159,18 +1485,26 @@ struct MainEngineTabView: View {
 
         let cfg: (String, String, String)
         switch assetTypeIndex {
-        case 0: cfg = ("Animation", "model/x-rbxm", "hasiluploadanimasi")
-        case 1: cfg = ("Model", "model/x-rbxm", "hasiluploadmodel")
-        case 2: cfg = ("Audio", "audio/mpeg", "hasiluploadaudio")
-        default: cfg = ("Decal", "image/png", "hasiluploaddecal")
+        case 0: cfg = ("Animation", "model/x-rbxm", "UPLOAD_ANIMASI")
+        case 1: cfg = ("Model", "model/x-rbxm", "UPLOAD_MODEL")
+        case 2: cfg = ("Audio", "audio/mpeg", "UPLOAD_AUDIO")
+        default: cfg = ("Decal", "image/png", "UPLOAD_DECAL")
         }
 
         let delay = Int(uploadDelayText.trimmingCharacters(in: .whitespaces)) ?? 3
+        AppNotificationManager.shared.requestPermissionIfNeeded()
+        bgGuard.begin(name: "AssetUploadLoop")
         isBusy = true
-        defer { isBusy = false }
+        defer {
+            isBusy = false
+            bgGuard.end()
+        }
 
         var reports: [UploadReportItem] = []
         for (i, url) in selectedFileURLs.enumerated() {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+
             let name = url.deletingPathExtension().lastPathComponent
             appendLog("[Upload \(i + 1)/\(selectedFileURLs.count)] \(url.lastPathComponent)")
             do {
@@ -1186,18 +1520,38 @@ struct MainEngineTabView: View {
                 )
                 appendLog("  -> Asset ID: \(id)")
                 reports.append(UploadReportItem(assetName: name, assetId: id))
+                AppNotificationManager.shared.postProcessNotification(
+                    title: "Upload Aset (\(i + 1)/\(selectedFileURLs.count))",
+                    body: "\(name) -> ID \(id)",
+                    route: .assetUploader,
+                    identifier: "upload_loop_progress"
+                )
             } catch {
                 appendLog("  -> Gagal: \(error.localizedDescription)")
                 reports.append(UploadReportItem(assetName: name, assetId: "FAILED"))
+                AppNotificationManager.shared.postProcessNotification(
+                    title: "Upload Aset (\(i + 1)/\(selectedFileURLs.count))",
+                    body: "\(name) gagal: \(error.localizedDescription)",
+                    route: .assetUploader,
+                    identifier: "upload_loop_progress"
+                )
             }
             if i + 1 < selectedFileURLs.count && delay > 0 {
                 try? await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000_000)
             }
         }
 
-        if let reportURL = try? await engine.saveUploadReport(reports, folderName: cfg.2) {
-            appendLog("Laporan JSON: \(reportURL.lastPathComponent)")
+        if let rawReportURL = try? await engine.saveUploadReport(reports, folderName: cfg.2),
+           let savedReport = try? persistResultIntoAppFolder(sourceURL: rawReportURL, folderName: cfg.2) {
+            appendLog("Laporan tersimpan: \(storagePathPreview)/\(cfg.2)/\(savedReport.lastPathComponent)")
         }
+        AppNotificationManager.shared.postProcessNotification(
+            title: "Upload Aset Selesai",
+            body: "\(reports.count) file diproses ke \(cfg.2).",
+            route: .assetUploader,
+            identifier: "upload_loop_done",
+            isFinal: true
+        )
     }
 
     private func runGrantPermissions() async {
@@ -1227,8 +1581,14 @@ struct MainEngineTabView: View {
         }
 
         let batchSize = min(max(Int(permBatchText) ?? 15, 1), 100)
+        let totalBatches = Int(ceil(Double(ids.count) / Double(batchSize)))
+        AppNotificationManager.shared.requestPermissionIfNeeded()
+        bgGuard.begin(name: "GrantPermissionsLoop")
         isBusy = true
-        defer { isBusy = false }
+        defer {
+            isBusy = false
+            bgGuard.end()
+        }
 
         var okTotal = 0
         var failedAll: [Int] = []
@@ -1237,7 +1597,7 @@ struct MainEngineTabView: View {
         for start in stride(from: 0, to: ids.count, by: batchSize) {
             bIdx += 1
             let batch = Array(ids[start..<min(start + batchSize, ids.count)])
-            appendLog("[Batch \(bIdx)] \(batch.count) ID...")
+            appendLog("[Batch \(bIdx)/\(totalBatches)] \(batch.count) ID...")
             let res = await engine.grantPermissionsBatch(
                 assetIds: batch,
                 subjectType: subjectType,
@@ -1247,15 +1607,31 @@ struct MainEngineTabView: View {
             )
             okTotal += res.okCount
             failedAll.append(contentsOf: res.failedIds)
+            AppNotificationManager.shared.postProcessNotification(
+                title: "Asset Permissions (\(bIdx)/\(totalBatches))",
+                body: "Sukses \(okTotal)/\(ids.count) ID.",
+                route: .assetPermissions,
+                identifier: "perm_loop_progress"
+            )
             if start + batchSize < ids.count {
                 try? await Task.sleep(nanoseconds: 800_000_000)
             }
         }
 
-        if !failedAll.isEmpty, let failURL = try? await engine.saveFailedPermissions(failedAll, subjectId: subId) {
-            appendLog("ID gagal disimpan: \(failURL.lastPathComponent)")
+        if !failedAll.isEmpty,
+           let rawFailURL = try? await engine.saveFailedPermissions(failedAll, subjectId: subId),
+           let savedFail = try? persistResultIntoAppFolder(sourceURL: rawFailURL, folderName: "PERMISSIONS_FAILED") {
+            appendLog("ID gagal disimpan: \(storagePathPreview)/PERMISSIONS_FAILED/\(savedFail.lastPathComponent)")
         }
-        appendLog("Permission selesai: \(okTotal)/\(ids.count) sukses, \(failedAll.count) gagal.")
+        let summary = "Permission selesai: \(okTotal)/\(ids.count) sukses, \(failedAll.count) gagal."
+        appendLog(summary)
+        AppNotificationManager.shared.postProcessNotification(
+            title: "Asset Permissions Selesai",
+            body: summary,
+            route: .assetPermissions,
+            identifier: "perm_loop_done",
+            isFinal: true
+        )
     }
 
     private func runSpoofDownload() async {
@@ -1265,11 +1641,19 @@ struct MainEngineTabView: View {
             return
         }
 
+        let subFolder = spoofIsRbxml ? "SPOOF_RBXM" : "SPOOF_AUDIO"
+        _ = try? AppStorageLayout.folderURL(subFolder)
+
+        AppNotificationManager.shared.requestPermissionIfNeeded()
+        bgGuard.begin(name: "SpoofDownloadLoop")
         isBusy = true
-        defer { isBusy = false }
+        defer {
+            isBusy = false
+            bgGuard.end()
+        }
 
         let sid = await engine.initSpoofSession()
-        appendLog("Session Spoof: \(sid) | Target: \(targets.count)")
+        appendLog("Session Spoof: \(sid) | Target: \(targets.count) -> \(storagePathPreview)/\(subFolder)")
 
         var ok = 0
         var fail = 0
@@ -1281,21 +1665,47 @@ struct MainEngineTabView: View {
                typeId != 3 {
                 fail += 1
                 appendLog("  -> Bukan Audio (AssetTypeId: \(typeId))")
+                AppNotificationManager.shared.postProcessNotification(
+                    title: "Downloader Spoof (\(idx + 1)/\(targets.count))",
+                    body: "ID \(item.id) bukan Audio.",
+                    route: .spoofDownloader,
+                    identifier: "spoof_loop_progress"
+                )
                 continue
             }
 
             do {
-                let saved = try await engine.downloadSpoofItem(target: item, isRbxml: spoofIsRbxml, sessionId: sid)
+                let rawSaved = try await engine.downloadSpoofItem(target: item, isRbxml: spoofIsRbxml, sessionId: sid)
+                let finalURL = try persistResultIntoAppFolder(sourceURL: rawSaved, folderName: subFolder)
                 ok += 1
-                appendLog("  -> Tersimpan: \(saved.lastPathComponent)")
+                appendLog("  -> Tersimpan: \(storagePathPreview)/\(subFolder)/\(finalURL.lastPathComponent)")
+                AppNotificationManager.shared.postProcessNotification(
+                    title: "Downloader Spoof (\(idx + 1)/\(targets.count))",
+                    body: "Tersimpan \(finalURL.lastPathComponent)",
+                    route: .spoofDownloader,
+                    identifier: "spoof_loop_progress"
+                )
             } catch {
                 fail += 1
                 appendLog("  -> Gagal: \(error.localizedDescription)")
+                AppNotificationManager.shared.postProcessNotification(
+                    title: "Downloader Spoof (\(idx + 1)/\(targets.count))",
+                    body: "ID \(item.id) gagal: \(error.localizedDescription)",
+                    route: .spoofDownloader,
+                    identifier: "spoof_loop_progress"
+                )
             }
         }
 
-        spoofSummary = "Selesai: \(ok) berhasil, \(fail) gagal (Documents/SPOOF)"
+        spoofSummary = "Selesai: \(ok) berhasil, \(fail) gagal (\(storagePathPreview)/\(subFolder))"
         appendLog(spoofSummary)
+        AppNotificationManager.shared.postProcessNotification(
+            title: "Downloader Spoof Selesai",
+            body: spoofSummary,
+            route: .spoofDownloader,
+            identifier: "spoof_loop_done",
+            isFinal: true
+        )
     }
 }
 
