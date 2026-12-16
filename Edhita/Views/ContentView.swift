@@ -2,14 +2,18 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 private enum EngineTheme {
-    static let darkCanvas = Color(red: 0.04, green: 0.05, blue: 0.08)
-    static let cardWhite = Color.white
-    static let softSurface = Color(red: 0.95, green: 0.97, blue: 0.99)
-    static let inkDark = Color(red: 0.06, green: 0.09, blue: 0.16)
-    static let inkMuted = Color(red: 0.39, green: 0.45, blue: 0.55)
-    static let borderLine = Color(red: 0.87, green: 0.90, blue: 0.94)
-    static let cyanAcc = Color(red: 0.02, green: 0.56, blue: 0.78)
-    static let purpleAcc = Color(red: 0.42, green: 0.24, blue: 0.85)
+    static let darkCanvas = Color(red: 0.04, green: 0.06, blue: 0.10)
+    static let cardSurface = Color(red: 0.09, green: 0.12, blue: 0.19)
+    static let fieldSurface = Color(red: 0.05, green: 0.08, blue: 0.13)
+    static let elevatedSurface = Color(red: 0.13, green: 0.17, blue: 0.26)
+    static let borderLine = Color(red: 0.18, green: 0.24, blue: 0.36)
+    static let textPrimary = Color.white
+    static let textSecondary = Color(red: 0.64, green: 0.72, blue: 0.84)
+    static let cyanAcc = Color(red: 0.06, green: 0.78, blue: 0.96)
+    static let purpleAcc = Color(red: 0.54, green: 0.36, blue: 0.98)
+    static let emeraldAcc = Color(red: 0.12, green: 0.80, blue: 0.52)
+    static let dangerAcc = Color(red: 0.95, green: 0.32, blue: 0.38)
+    static let warningAcc = Color(red: 0.98, green: 0.62, blue: 0.18)
 }
 
 private enum ToolFeatureRoute: String, CaseIterable, Identifiable {
@@ -39,20 +43,58 @@ private enum ToolFeatureRoute: String, CaseIterable, Identifiable {
 
     var iconName: String {
         switch self {
-        case .searchUser: return "person.crop.circle.badge.magnifyingglass"
-        case .placeCreator: return "plus.rectangle.on.folder"
-        case .assetUploader: return "square.and.arrow.up"
+        case .searchUser: return "magnifyingglass.circle.fill"
+        case .placeCreator: return "plus.rectangle.on.folder.fill"
+        case .assetUploader: return "arrow.up.doc.fill"
         case .spoofDownloader: return "arrow.down.circle.fill"
         case .assetPermissions: return "checkmark.shield.fill"
         case .voiceManager: return "waveform.circle.fill"
         case .avatarR6: return "figure.stand"
-        case .credentialsLog: return "key.horizontal.fill"
+        case .credentialsLog: return "key.fill"
+        }
+    }
+
+    var accentColor: Color {
+        switch self {
+        case .searchUser: return EngineTheme.cyanAcc
+        case .placeCreator: return EngineTheme.purpleAcc
+        case .assetUploader: return Color(red: 0.24, green: 0.62, blue: 0.98)
+        case .spoofDownloader: return EngineTheme.emeraldAcc
+        case .assetPermissions: return Color(red: 0.66, green: 0.42, blue: 0.98)
+        case .voiceManager: return Color(red: 0.14, green: 0.82, blue: 0.86)
+        case .avatarR6: return EngineTheme.warningAcc
+        case .credentialsLog: return Color(red: 0.96, green: 0.42, blue: 0.54)
         }
     }
 }
 
 struct RootContainerView: View {
     @State private var showSplash = true
+
+    init() {
+        let navAppearance = UINavigationBarAppearance()
+        navAppearance.configureWithOpaqueBackground()
+        navAppearance.backgroundColor = UIColor(red: 0.04, green: 0.06, blue: 0.10, alpha: 1.0)
+        navAppearance.titleTextAttributes = [.foregroundColor: UIColor.white]
+        navAppearance.largeTitleTextAttributes = [.foregroundColor: UIColor.white]
+        navAppearance.shadowColor = UIColor(red: 0.18, green: 0.24, blue: 0.36, alpha: 0.6)
+
+        UINavigationBar.appearance().standardAppearance = navAppearance
+        UINavigationBar.appearance().scrollEdgeAppearance = navAppearance
+        UINavigationBar.appearance().compactAppearance = navAppearance
+        UINavigationBar.appearance().tintColor = UIColor(red: 0.06, green: 0.78, blue: 0.96, alpha: 1.0)
+
+        let tabAppearance = UITabBarAppearance()
+        tabAppearance.configureWithOpaqueBackground()
+        tabAppearance.backgroundColor = UIColor(red: 0.05, green: 0.07, blue: 0.12, alpha: 1.0)
+        tabAppearance.shadowColor = UIColor(red: 0.18, green: 0.24, blue: 0.36, alpha: 0.6)
+
+        UITabBar.appearance().standardAppearance = tabAppearance
+        if #available(iOS 15.0, *) {
+            UITabBar.appearance().scrollEdgeAppearance = tabAppearance
+        }
+        UITextView.appearance().backgroundColor = .clear
+    }
 
     var body: some View {
         ZStack {
@@ -66,6 +108,7 @@ struct RootContainerView: View {
                     .transition(.opacity)
             }
         }
+        .preferredColorScheme(.dark)
         .task {
             try? await Task.sleep(nanoseconds: 1_800_000_000)
             withAnimation(.easeInOut(duration: 0.35)) {
@@ -82,13 +125,13 @@ struct SplashScreenView: View {
         VStack(spacing: 16) {
             ZStack {
                 Circle()
-                    .fill(EngineTheme.cyanAcc.opacity(0.22))
-                    .frame(width: 112, height: 112)
+                    .fill(EngineTheme.cyanAcc.opacity(0.20))
+                    .frame(width: 118, height: 118)
                     .scaleEffect(pulse ? 1.08 : 0.95)
 
                 Image(systemName: "wrench.and.screwdriver.fill")
                     .font(.system(size: 44, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundColor(.white)
                     .padding(24)
                     .background(
                         LinearGradient(
@@ -97,25 +140,26 @@ struct SplashScreenView: View {
                             endPoint: .bottomTrailing
                         )
                     )
-                    .clipShape(RoundedRectangle(cornerRadius: 26))
+                    .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                    .shadow(color: EngineTheme.cyanAcc.opacity(0.35), radius: 14, x: 0, y: 6)
             }
 
             Text("TOOLS ENGINE")
                 .font(.title.bold())
-                .tracking(1.5)
-                .foregroundStyle(.white)
+                .tracking(1.8)
+                .foregroundColor(.white)
 
             Text("Roblox Developer Suite • iOS")
-                .font(.subheadline)
-                .foregroundStyle(.cyan)
+                .font(.subheadline.weight(.medium))
+                .foregroundColor(EngineTheme.cyanAcc)
 
             Text("by ikyy")
                 .font(.caption.italic())
-                .foregroundStyle(.white.opacity(0.75))
-                .padding(.top, 4)
+                .foregroundColor(EngineTheme.textSecondary)
+                .padding(.top, 2)
 
             ProgressView()
-                .tint(.cyan)
+                .progressViewStyle(CircularProgressViewStyle(tint: EngineTheme.cyanAcc))
                 .padding(.top, 12)
         }
         .onAppear {
@@ -178,7 +222,7 @@ struct MainEngineTabView: View {
                     Label("About", systemImage: "info.circle.fill")
                 }
         }
-        .accentColor(.cyan)
+        .accentColor(EngineTheme.cyanAcc)
         .fileImporter(
             isPresented: $showFilePicker,
             allowedContentTypes: [.item],
@@ -203,10 +247,21 @@ struct MainEngineTabView: View {
                     VStack(alignment: .leading, spacing: 14) {
                         bannerCard
 
-                        Text("Pilih Halaman Fitur")
-                            .font(.headline.bold())
-                            .foregroundStyle(.white)
-                            .padding(.top, 2)
+                        HStack {
+                            Text("PILIH HALAMAN FITUR")
+                                .font(.caption.bold())
+                                .tracking(1.1)
+                                .foregroundColor(EngineTheme.textSecondary)
+                            Spacer()
+                            Text("\(ToolFeatureRoute.allCases.count) Modul")
+                                .font(.caption2.bold())
+                                .foregroundColor(EngineTheme.cyanAcc)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(EngineTheme.cyanAcc.opacity(0.14))
+                                .clipShape(Capsule())
+                        }
+                        .padding(.top, 4)
 
                         ForEach(ToolFeatureRoute.allCases) { route in
                             NavigationLink(
@@ -222,50 +277,92 @@ struct MainEngineTabView: View {
             }
             .navigationTitle("TOOLS ENGINE")
             .navigationBarTitleDisplayMode(.inline)
-            .applyDarkNavBar()
         }
         .navigationViewStyle(.stack)
     }
 
     private var bannerCard: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("TOOLS ENGINE")
-                    .font(.title3.bold())
-                    .foregroundStyle(EngineTheme.inkDark)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [EngineTheme.cyanAcc, EngineTheme.purpleAcc],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 36, height: 36)
+                    Image(systemName: "bolt.shield.fill")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundColor(.white)
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("TOOLS ENGINE")
+                        .font(.headline.bold())
+                        .foregroundColor(EngineTheme.textPrimary)
+                    Text("Developer Workspace • @ikyy")
+                        .font(.caption2.weight(.medium))
+                        .foregroundColor(EngineTheme.cyanAcc)
+                }
+
                 Spacer()
+
                 if isBusy {
                     ProgressView()
-                        .tint(EngineTheme.cyanAcc)
+                        .progressViewStyle(CircularProgressViewStyle(tint: EngineTheme.cyanAcc))
+                } else {
+                    Text("READY")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(EngineTheme.emeraldAcc)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(EngineTheme.emeraldAcc.opacity(0.15))
+                        .clipShape(Capsule())
                 }
             }
-            Text("Pilih salah satu fitur di bawah untuk masuk ke halaman fitur. Gunakan tombol Back di pojok kiri atas untuk kembali ke Home.")
+
+            Text("Pilih modul di bawah untuk menjalankan otomasi akun, aset, place, dan konfigurasi Universe.")
                 .font(.caption)
-                .foregroundStyle(EngineTheme.inkMuted)
+                .foregroundColor(EngineTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(EngineTheme.cardWhite)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(EngineTheme.borderLine))
+        .background(
+            LinearGradient(
+                colors: [EngineTheme.cardSurface, EngineTheme.elevatedSurface],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(EngineTheme.cyanAcc.opacity(0.32), lineWidth: 1)
+        )
     }
 
     private func featureTile(_ route: ToolFeatureRoute) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: route.iconName)
-                .font(.title3)
-                .foregroundStyle(EngineTheme.cyanAcc)
-                .frame(width: 42, height: 42)
-                .background(EngineTheme.softSurface)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+            ZStack {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(route.accentColor.opacity(0.16))
+                    .frame(width: 44, height: 44)
+                Image(systemName: route.iconName)
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundColor(route.accentColor)
+            }
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(route.rawValue)
                     .font(.subheadline.bold())
-                    .foregroundStyle(EngineTheme.inkDark)
+                    .foregroundColor(EngineTheme.textPrimary)
                 Text(route.subtitle)
                     .font(.caption)
-                    .foregroundStyle(EngineTheme.inkMuted)
+                    .foregroundColor(EngineTheme.textSecondary)
                     .lineLimit(2)
             }
 
@@ -273,13 +370,16 @@ struct MainEngineTabView: View {
 
             Image(systemName: "chevron.right")
                 .font(.caption.bold())
-                .foregroundStyle(EngineTheme.inkMuted)
+                .foregroundColor(EngineTheme.textSecondary)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(EngineTheme.cardWhite)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(EngineTheme.borderLine))
+        .background(EngineTheme.cardSurface)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(EngineTheme.borderLine, lineWidth: 1)
+        )
     }
 
     @ViewBuilder
@@ -313,282 +413,263 @@ struct MainEngineTabView: View {
         }
         .navigationTitle(route.rawValue)
         .navigationBarTitleDisplayMode(.inline)
-        .applyDarkNavBar()
     }
 
     private var searchUserPage: some View {
-        whitePageCard(title: "Search User", subtitle: "Cari profil berdasarkan Username atau User ID") {
-            TextField("Username atau User ID", text: $searchQuery)
-                .textFieldStyle(.roundedBorder)
-                .foregroundStyle(EngineTheme.inkDark)
+        darkPageCard(title: "Search User", subtitle: "Cari profil berdasarkan Username atau User ID") {
+            styledTextField("Username atau User ID", text: $searchQuery)
 
             Button {
                 Task { await runSearchUser() }
             } label: {
-                Text("Cari User")
-                    .font(.subheadline.bold())
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
+                primaryButtonLabel("Cari User", icon: "magnifyingglass", color: EngineTheme.cyanAcc)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(EngineTheme.cyanAcc)
             .disabled(isBusy)
 
             if !searchOutput.isEmpty {
                 Text(searchOutput)
                     .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(EngineTheme.inkDark)
+                    .foregroundColor(EngineTheme.textPrimary)
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(EngineTheme.softSurface)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .background(EngineTheme.fieldSurface)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(EngineTheme.borderLine, lineWidth: 1)
+                    )
             }
         }
     }
 
     private var placeCreatorPage: some View {
-        whitePageCard(title: "Pembuat Place", subtitle: "Buat place untuk akun pribadi atau komunitas") {
-            Picker("Tipe Kepemilikan", selection: $ownerIsGroup) {
-                Text("Akun Pribadi").tag(false)
-                Text("Komunitas (ID)").tag(true)
-            }
-            .pickerStyle(.segmented)
+        darkPageCard(title: "Pembuat Place", subtitle: "Buat place untuk akun pribadi atau komunitas") {
+            styledSegmentedControl(
+                options: ["Akun Pribadi", "Komunitas (ID)"],
+                selectedIndex: Binding(
+                    get: { ownerIsGroup ? 1 : 0 },
+                    set: { ownerIsGroup = ($0 == 1) }
+                ),
+                accent: EngineTheme.purpleAcc
+            )
 
             if ownerIsGroup {
-                TextField("Komunitas ID", text: $groupIdInput)
-                    .keyboardType(.numberPad)
-                    .textFieldStyle(.roundedBorder)
-                    .foregroundStyle(EngineTheme.inkDark)
+                styledTextField("Komunitas ID", text: $groupIdInput, keyboard: .numberPad)
             }
 
-            Picker("Template Place", selection: $templateChoice) {
-                Text("Baseplate").tag(0)
-                Text("Flat Terrain").tag(1)
-                Text("Obby").tag(2)
-                Text("Custom ID").tag(3)
-            }
-            .pickerStyle(.segmented)
+            styledSegmentedControl(
+                options: ["Baseplate", "Flat Terrain", "Obby", "Custom"],
+                selectedIndex: $templateChoice,
+                accent: EngineTheme.purpleAcc
+            )
 
             if templateChoice == 3 {
-                TextField("Custom Place ID", text: $customPlaceId)
-                    .keyboardType(.numberPad)
-                    .textFieldStyle(.roundedBorder)
-                    .foregroundStyle(EngineTheme.inkDark)
+                styledTextField("Custom Place ID", text: $customPlaceId, keyboard: .numberPad)
             }
 
             HStack(spacing: 10) {
-                TextField("Jumlah", text: $placeCountText)
-                    .keyboardType(.numberPad)
-                    .textFieldStyle(.roundedBorder)
-                    .foregroundStyle(EngineTheme.inkDark)
-                TextField("Jeda (detik)", text: $placeDelayText)
-                    .keyboardType(.numberPad)
-                    .textFieldStyle(.roundedBorder)
-                    .foregroundStyle(EngineTheme.inkDark)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Jumlah Place")
+                        .font(.caption2.bold())
+                        .foregroundColor(EngineTheme.textSecondary)
+                    styledTextField("1", text: $placeCountText, keyboard: .numberPad)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Jeda (detik)")
+                        .font(.caption2.bold())
+                        .foregroundColor(EngineTheme.textSecondary)
+                    styledTextField("2", text: $placeDelayText, keyboard: .numberPad)
+                }
             }
 
             Button {
                 Task { await runPlaceCreator() }
             } label: {
-                Text("Buat Place")
-                    .font(.subheadline.bold())
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
+                primaryButtonLabel("Buat Place", icon: "plus.circle.fill", color: EngineTheme.purpleAcc)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(EngineTheme.purpleAcc)
             .disabled(isBusy)
         }
     }
 
     private var assetUploaderPage: some View {
-        whitePageCard(title: "Pengunggah File Aset", subtitle: "Unggah animasi, model, audio, atau decal via Open Cloud") {
-            Picker("Tipe Aset", selection: $assetTypeIndex) {
-                Text("Anim").tag(0)
-                Text("Model").tag(1)
-                Text("Audio").tag(2)
-                Text("Decal").tag(3)
-            }
-            .pickerStyle(.segmented)
+        darkPageCard(title: "Pengunggah File Aset", subtitle: "Unggah animasi, model, audio, atau decal via Open Cloud") {
+            styledSegmentedControl(
+                options: ["Anim", "Model", "Audio", "Decal"],
+                selectedIndex: $assetTypeIndex,
+                accent: EngineTheme.cyanAcc
+            )
 
-            Picker("Pemilik", selection: $creatorIsGroup) {
-                Text("User").tag(false)
-                Text("Group").tag(true)
-            }
-            .pickerStyle(.segmented)
+            styledSegmentedControl(
+                options: ["User", "Group"],
+                selectedIndex: Binding(
+                    get: { creatorIsGroup ? 1 : 0 },
+                    set: { creatorIsGroup = ($0 == 1) }
+                ),
+                accent: EngineTheme.cyanAcc
+            )
 
-            TextField(creatorIsGroup ? "Group ID Pemilik" : "User ID / Username Pemilik", text: $creatorTarget)
-                .textFieldStyle(.roundedBorder)
-                .foregroundStyle(EngineTheme.inkDark)
+            styledTextField(
+                creatorIsGroup ? "Group ID Pemilik" : "User ID / Username Pemilik",
+                text: $creatorTarget
+            )
 
             if assetTypeIndex == 3 {
-                TextField("Deskripsi Decal", text: $assetDesc)
-                    .textFieldStyle(.roundedBorder)
-                    .foregroundStyle(EngineTheme.inkDark)
+                styledTextField("Deskripsi Decal", text: $assetDesc)
             } else {
-                TextField("Jeda upload antar file (detik)", text: $uploadDelayText)
-                    .keyboardType(.numberPad)
-                    .textFieldStyle(.roundedBorder)
-                    .foregroundStyle(EngineTheme.inkDark)
+                styledTextField("Jeda upload antar file (detik)", text: $uploadDelayText, keyboard: .numberPad)
             }
 
             HStack {
-                Button("Pilih File dari Files") {
+                Button {
                     showFilePicker = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "folder.badge.plus")
+                        Text("Pilih File dari Files")
+                    }
+                    .font(.caption.bold())
+                    .foregroundColor(EngineTheme.cyanAcc)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(EngineTheme.cyanAcc.opacity(0.14))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(EngineTheme.cyanAcc.opacity(0.4), lineWidth: 1)
+                    )
                 }
-                .buttonStyle(.bordered)
-                .tint(EngineTheme.cyanAcc)
 
                 Spacer()
-                Text("\(selectedFileURLs.count) file")
+                Text("\(selectedFileURLs.count) file dipilih")
                     .font(.caption.bold())
-                    .foregroundStyle(EngineTheme.inkMuted)
+                    .foregroundColor(EngineTheme.textSecondary)
             }
 
             Button {
                 Task { await runUploadAssets() }
             } label: {
-                Text("Mulai Upload")
-                    .font(.subheadline.bold())
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
+                primaryButtonLabel("Mulai Upload", icon: "arrow.up.circle.fill", color: EngineTheme.purpleAcc)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(EngineTheme.purpleAcc)
             .disabled(isBusy)
         }
     }
 
     private var spoofDownloaderPage: some View {
-        whitePageCard(title: "Downloader Spoof", subtitle: "Simpan hasil ke folder Documents/SPOOF di iPhone") {
-            Picker("Target", selection: $spoofIsRbxml) {
-                Text("Audio (.mp3)").tag(false)
-                Text("RBXM (.rbxm)").tag(true)
-            }
-            .pickerStyle(.segmented)
+        darkPageCard(title: "Downloader Spoof", subtitle: "Simpan hasil ke folder Documents/SPOOF di iPhone") {
+            styledSegmentedControl(
+                options: ["Audio (.mp3)", "RBXM (.rbxm)"],
+                selectedIndex: Binding(
+                    get: { spoofIsRbxml ? 1 : 0 },
+                    set: { spoofIsRbxml = ($0 == 1) }
+                ),
+                accent: EngineTheme.emeraldAcc
+            )
 
-            TextEditor(text: $spoofInputText)
-                .frame(height: 110)
-                .foregroundStyle(EngineTheme.inkDark)
-                .hideScrollContentBackground()
-                .background(EngineTheme.softSurface)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(EngineTheme.borderLine))
+            styledTextEditor(
+                placeholder: "Masukkan Asset ID (satu per baris atau pisah koma)...",
+                text: $spoofInputText,
+                height: 115
+            )
 
             Button {
                 Task { await runSpoofDownload() }
             } label: {
-                Text("Jalankan Downloader Spoof")
-                    .font(.subheadline.bold())
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
+                primaryButtonLabel("Jalankan Downloader Spoof", icon: "arrow.down.circle.fill", color: EngineTheme.emeraldAcc)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(EngineTheme.cyanAcc)
             .disabled(isBusy)
 
             if !spoofSummary.isEmpty {
                 Text(spoofSummary)
                     .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(EngineTheme.inkDark)
+                    .foregroundColor(EngineTheme.emeraldAcc)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(EngineTheme.fieldSurface)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
         }
     }
 
     private var assetPermissionsPage: some View {
-        whitePageCard(title: "Asset Permissions", subtitle: "Berikan akses Use massal ke Universe, User, atau Group") {
-            Picker("Tipe Target", selection: $permSubjectIndex) {
-                Text("Universe").tag(0)
-                Text("User").tag(1)
-                Text("Group").tag(2)
-            }
-            .pickerStyle(.segmented)
+        darkPageCard(title: "Asset Permissions", subtitle: "Berikan akses Use massal ke Universe, User, atau Group") {
+            styledSegmentedControl(
+                options: ["Universe", "User", "Group"],
+                selectedIndex: $permSubjectIndex,
+                accent: EngineTheme.purpleAcc
+            )
 
             HStack(spacing: 8) {
-                TextField("Target ID", text: $permSubjectId)
-                    .keyboardType(.numberPad)
-                    .textFieldStyle(.roundedBorder)
-                    .foregroundStyle(EngineTheme.inkDark)
-                TextField("Batch (15)", text: $permBatchText)
-                    .keyboardType(.numberPad)
-                    .frame(width: 95)
-                    .textFieldStyle(.roundedBorder)
-                    .foregroundStyle(EngineTheme.inkDark)
+                styledTextField("Target ID", text: $permSubjectId, keyboard: .numberPad)
+                styledTextField("Batch", text: $permBatchText, keyboard: .numberPad)
+                    .frame(width: 86)
             }
 
-            TextEditor(text: $permIdsText)
-                .frame(height: 85)
-                .foregroundStyle(EngineTheme.inkDark)
-                .hideScrollContentBackground()
-                .background(EngineTheme.softSurface)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(EngineTheme.borderLine))
+            styledTextEditor(
+                placeholder: "Tempel daftar Asset ID di sini...",
+                text: $permIdsText,
+                height: 95
+            )
 
             Button {
                 Task { await runGrantPermissions() }
             } label: {
-                Text("Grant Permissions")
-                    .font(.subheadline.bold())
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
+                primaryButtonLabel("Grant Permissions", icon: "checkmark.shield.fill", color: EngineTheme.purpleAcc)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(EngineTheme.purpleAcc)
             .disabled(isBusy)
         }
     }
 
     private var voiceManagerPage: some View {
-        whitePageCard(title: "Voice Chat Universe", subtitle: "Cek, aktifkan, atau nonaktifkan Voice Chat (pisah koma ID)") {
-            TextField("Universe ID (contoh: 12345,67890)", text: $universeIdsText)
-                .keyboardType(.numbersAndPunctuation)
-                .textFieldStyle(.roundedBorder)
-                .foregroundStyle(EngineTheme.inkDark)
+        darkPageCard(title: "Voice Chat Universe", subtitle: "Cek, aktifkan, atau nonaktifkan Voice Chat (pisah koma ID)") {
+            styledTextField("Universe ID (contoh: 12345,67890)", text: $universeIdsText, keyboard: .numbersAndPunctuation)
 
-            Button("Cek Status Voice") { Task { await runVoice(mode: 0) } }
-                .buttonStyle(.bordered)
-                .tint(EngineTheme.cyanAcc)
-                .frame(maxWidth: .infinity)
-                .disabled(isBusy)
+            Button {
+                Task { await runVoice(mode: 0) }
+            } label: {
+                primaryButtonLabel("Cek Status Voice", icon: "waveform", color: EngineTheme.cyanAcc)
+            }
+            .disabled(isBusy)
 
             HStack(spacing: 8) {
-                Button("Aktifkan Voice") { Task { await runVoice(mode: 1) } }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.green)
-                    .frame(maxWidth: .infinity)
+                Button {
+                    Task { await runVoice(mode: 1) }
+                } label: {
+                    primaryButtonLabel("Aktifkan", icon: "mic.fill", color: EngineTheme.emeraldAcc)
+                }
 
-                Button("Nonaktifkan Voice") { Task { await runVoice(mode: 2) } }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.red)
-                    .frame(maxWidth: .infinity)
+                Button {
+                    Task { await runVoice(mode: 2) }
+                } label: {
+                    primaryButtonLabel("Nonaktifkan", icon: "mic.slash.fill", color: EngineTheme.dangerAcc)
+                }
             }
             .disabled(isBusy)
         }
     }
 
     private var avatarR6Page: some View {
-        whitePageCard(title: "Pengaturan Avatar R6", subtitle: "Cek atau atur MorphToR6 / PlayerChoice (pisah koma ID)") {
-            TextField("Universe ID (contoh: 12345,67890)", text: $universeIdsText)
-                .keyboardType(.numbersAndPunctuation)
-                .textFieldStyle(.roundedBorder)
-                .foregroundStyle(EngineTheme.inkDark)
+        darkPageCard(title: "Pengaturan Avatar R6", subtitle: "Cek atau atur MorphToR6 / PlayerChoice (pisah koma ID)") {
+            styledTextField("Universe ID (contoh: 12345,67890)", text: $universeIdsText, keyboard: .numbersAndPunctuation)
 
-            Button("Cek Status Avatar") { Task { await runAvatarR6(mode: 0) } }
-                .buttonStyle(.bordered)
-                .tint(EngineTheme.cyanAcc)
-                .frame(maxWidth: .infinity)
-                .disabled(isBusy)
+            Button {
+                Task { await runAvatarR6(mode: 0) }
+            } label: {
+                primaryButtonLabel("Cek Status Avatar", icon: "figure.stand", color: EngineTheme.cyanAcc)
+            }
+            .disabled(isBusy)
 
             HStack(spacing: 8) {
-                Button("R6 ON (MorphToR6)") { Task { await runAvatarR6(mode: 1) } }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.green)
-                    .frame(maxWidth: .infinity)
+                Button {
+                    Task { await runAvatarR6(mode: 1) }
+                } label: {
+                    primaryButtonLabel("R6 ON", icon: "checkmark.circle.fill", color: EngineTheme.emeraldAcc)
+                }
 
-                Button("R6 OFF (PlayerChoice)") { Task { await runAvatarR6(mode: 2) } }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.orange)
-                    .frame(maxWidth: .infinity)
+                Button {
+                    Task { await runAvatarR6(mode: 2) }
+                } label: {
+                    primaryButtonLabel("R6 OFF", icon: "arrow.triangle.2.circlepath", color: EngineTheme.warningAcc)
+                }
             }
             .disabled(isBusy)
         }
@@ -596,60 +677,79 @@ struct MainEngineTabView: View {
 
     private var credentialsLogPage: some View {
         VStack(spacing: 14) {
-            whitePageCard(title: "Kredensial (Keychain)", subtitle: "Simpan .ROBLOSECURITY dan Open Cloud API Key") {
-                SecureField("Cookie .ROBLOSECURITY", text: $cookie)
-                    .textFieldStyle(.roundedBorder)
-                    .foregroundStyle(EngineTheme.inkDark)
+            darkPageCard(title: "Kredensial (Keychain)", subtitle: "Simpan .ROBLOSECURITY dan Open Cloud API Key") {
+                styledSecureField("Cookie .ROBLOSECURITY", text: $cookie)
                     .onChange(of: cookie) { v in
                         KeychainStore.save(key: "roblox_cookie", value: v)
                     }
 
                 HStack {
-                    Button("Cek Cookie") { Task { await checkCookie() } }
-                        .buttonStyle(.borderedProminent)
-                        .tint(EngineTheme.cyanAcc)
+                    Button {
+                        Task { await checkCookie() }
+                    } label: {
+                        Text("Cek Cookie")
+                            .font(.caption.bold())
+                            .foregroundColor(.black)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(EngineTheme.cyanAcc)
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
                     Text(cookieStatus)
                         .font(.caption)
-                        .foregroundStyle(EngineTheme.inkMuted)
+                        .foregroundColor(EngineTheme.textSecondary)
                 }
 
-                Divider()
+                Rectangle()
+                    .fill(EngineTheme.borderLine)
+                    .frame(height: 1)
 
-                SecureField("API Key (x-api-key)", text: $apiKey)
-                    .textFieldStyle(.roundedBorder)
-                    .foregroundStyle(EngineTheme.inkDark)
+                styledSecureField("API Key (x-api-key)", text: $apiKey)
                     .onChange(of: apiKey) { v in
                         KeychainStore.save(key: "roblox_apikey", value: v)
                     }
 
                 HStack {
-                    Button("Cek API Key") { Task { await checkApiKey() } }
-                        .buttonStyle(.borderedProminent)
-                        .tint(EngineTheme.purpleAcc)
+                    Button {
+                        Task { await checkApiKey() }
+                    } label: {
+                        Text("Cek API Key")
+                            .font(.caption.bold())
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(EngineTheme.purpleAcc)
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
                     Text(apiKeyStatus)
                         .font(.caption)
-                        .foregroundStyle(EngineTheme.inkMuted)
+                        .foregroundColor(EngineTheme.textSecondary)
                 }
             }
 
-            whitePageCard(title: "Log Proses", subtitle: "\(logs.count) entri tercatat") {
+            darkPageCard(title: "Log Proses", subtitle: "\(logs.count) entri tercatat") {
                 HStack {
                     Spacer()
                     Button("Bersihkan Log") { logs.removeAll() }
                         .font(.caption.bold())
-                        .foregroundStyle(.red)
+                        .foregroundColor(EngineTheme.dangerAcc)
                 }
                 if logs.isEmpty {
-                    Text("Belum ada log.")
+                    Text("Belum ada log eksekusi.")
                         .font(.caption)
-                        .foregroundStyle(EngineTheme.inkMuted)
+                        .foregroundColor(EngineTheme.textSecondary)
                 } else {
-                    ForEach(Array(logs.reversed().enumerated()), id: \.offset) { _, line in
-                        Text(line)
-                            .font(.system(.caption2, design: .monospaced))
-                            .foregroundStyle(EngineTheme.inkDark)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(Array(logs.reversed().enumerated()), id: \.offset) { _, line in
+                            Text(line)
+                                .font(.system(.caption2, design: .monospaced))
+                                .foregroundColor(logColor(for: line))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
+                    .padding(10)
+                    .background(EngineTheme.fieldSurface)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
             }
         }
@@ -662,40 +762,42 @@ struct MainEngineTabView: View {
 
                 ScrollView {
                     VStack(spacing: 14) {
-                        whitePageCard(title: "Tentang Aplikasi", subtitle: "TOOLS ENGINE • iOS SwiftUI") {
+                        darkPageCard(title: "Tentang Aplikasi", subtitle: "TOOLS ENGINE • iOS SwiftUI") {
                             Text("TOOLS ENGINE adalah aplikasi manajemen dan utilitas pengembang Roblox untuk iOS yang menyatukan alur pengelolaan place, aset, permission, pemeriksaan user, pengaturan universe, dan downloader spoof dalam satu antarmuka terstruktur.")
                                 .font(.caption)
-                                .foregroundStyle(EngineTheme.inkDark)
+                                .foregroundColor(EngineTheme.textSecondary)
                         }
 
-                        whitePageCard(title: "Daftar Fitur Utama", subtitle: "Seluruh fitur yang tersedia di halaman Home") {
-                            VStack(alignment: .leading, spacing: 8) {
+                        darkPageCard(title: "Daftar Fitur Utama", subtitle: "Seluruh modul yang tersedia di halaman Home") {
+                            VStack(alignment: .leading, spacing: 10) {
                                 ForEach(ToolFeatureRoute.allCases) { item in
-                                    HStack(alignment: .top, spacing: 8) {
-                                        Image(systemName: "checkmark.circle.fill")
+                                    HStack(alignment: .top, spacing: 10) {
+                                        Image(systemName: item.iconName)
                                             .font(.caption)
-                                            .foregroundStyle(EngineTheme.cyanAcc)
-                                            .padding(.top, 2)
-                                        VStack(alignment: .leading, spacing: 1) {
+                                            .foregroundColor(item.accentColor)
+                                            .frame(width: 22, height: 22)
+                                            .background(item.accentColor.opacity(0.16))
+                                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                        VStack(alignment: .leading, spacing: 2) {
                                             Text(item.rawValue)
                                                 .font(.caption.bold())
-                                                .foregroundStyle(EngineTheme.inkDark)
+                                                .foregroundColor(EngineTheme.textPrimary)
                                             Text(item.subtitle)
                                                 .font(.caption2)
-                                                .foregroundStyle(EngineTheme.inkMuted)
+                                                .foregroundColor(EngineTheme.textSecondary)
                                         }
                                     }
                                 }
                             }
                         }
 
-                        whitePageCard(title: "Copyright & Lisensi", subtitle: "Informasi hak cipta") {
+                        darkPageCard(title: "Copyright & Lisensi", subtitle: "Informasi hak cipta") {
                             Text("Copyright © 2026 by ikyy")
                                 .font(.subheadline.bold())
-                                .foregroundStyle(EngineTheme.inkDark)
+                                .foregroundColor(EngineTheme.textPrimary)
                             Text("Dibangun untuk alur kerja mobile iOS (SwiftUI + GitHub Actions).")
                                 .font(.caption)
-                                .foregroundStyle(EngineTheme.inkMuted)
+                                .foregroundColor(EngineTheme.textSecondary)
                         }
                     }
                     .padding()
@@ -703,33 +805,186 @@ struct MainEngineTabView: View {
             }
             .navigationTitle("About")
             .navigationBarTitleDisplayMode(.inline)
-            .applyDarkNavBar()
         }
         .navigationViewStyle(.stack)
     }
 
-    private func whitePageCard<Content: View>(
+    // MARK: - Komponen UI Kustom (Anti-Konflik Dark Mode iOS)
+
+    private func darkPageCard<Content: View>(
         title: String,
         subtitle: String,
         @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(title)
                     .font(.headline.bold())
-                    .foregroundStyle(EngineTheme.inkDark)
+                    .foregroundColor(EngineTheme.textPrimary)
                 Text(subtitle)
                     .font(.caption)
-                    .foregroundStyle(EngineTheme.inkMuted)
+                    .foregroundColor(EngineTheme.textSecondary)
             }
             content()
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(EngineTheme.cardWhite)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(EngineTheme.borderLine))
+        .background(EngineTheme.cardSurface)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(EngineTheme.borderLine, lineWidth: 1)
+        )
     }
+
+    private func styledTextField(
+        _ placeholder: String,
+        text: Binding<String>,
+        keyboard: UIKeyboardType = .default
+    ) -> some View {
+        ZStack(alignment: .leading) {
+            if text.wrappedValue.isEmpty {
+                Text(placeholder)
+                    .font(.subheadline)
+                    .foregroundColor(EngineTheme.textSecondary.opacity(0.65))
+            }
+            TextField("", text: text)
+                .font(.subheadline)
+                .foregroundColor(EngineTheme.textPrimary)
+                .keyboardType(keyboard)
+                .autocapitalization(.none)
+                .disableAutocorrection(true)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 11)
+        .background(EngineTheme.fieldSurface)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(EngineTheme.borderLine, lineWidth: 1)
+        )
+    }
+
+    private func styledSecureField(_ placeholder: String, text: Binding<String>) -> some View {
+        ZStack(alignment: .leading) {
+            if text.wrappedValue.isEmpty {
+                Text(placeholder)
+                    .font(.subheadline)
+                    .foregroundColor(EngineTheme.textSecondary.opacity(0.65))
+            }
+            SecureField("", text: text)
+                .font(.subheadline)
+                .foregroundColor(EngineTheme.textPrimary)
+                .autocapitalization(.none)
+                .disableAutocorrection(true)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 11)
+        .background(EngineTheme.fieldSurface)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(EngineTheme.borderLine, lineWidth: 1)
+        )
+    }
+
+    private func styledTextEditor(
+        placeholder: String,
+        text: Binding<String>,
+        height: CGFloat
+    ) -> some View {
+        ZStack(alignment: .topLeading) {
+            if text.wrappedValue.isEmpty {
+                Text(placeholder)
+                    .font(.caption)
+                    .foregroundColor(EngineTheme.textSecondary.opacity(0.65))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 12)
+            }
+            TextEditor(text: text)
+                .font(.system(.caption, design: .monospaced))
+                .foregroundColor(EngineTheme.textPrimary)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .hideScrollContentBackground()
+        }
+        .frame(height: height)
+        .background(EngineTheme.fieldSurface)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(EngineTheme.borderLine, lineWidth: 1)
+        )
+    }
+
+    private func styledSegmentedControl(
+        options: [String],
+        selectedIndex: Binding<Int>,
+        accent: Color
+    ) -> some View {
+        HStack(spacing: 4) {
+            ForEach(Array(options.enumerated()), id: \.offset) { idx, label in
+                Button {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        selectedIndex.wrappedValue = idx
+                    }
+                } label: {
+                    Text(label)
+                        .font(.caption.bold())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .foregroundColor(selectedIndex.wrappedValue == idx ? .white : EngineTheme.textSecondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(selectedIndex.wrappedValue == idx ? accent : Color.clear)
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(4)
+        .background(EngineTheme.fieldSurface)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(EngineTheme.borderLine, lineWidth: 1)
+        )
+    }
+
+    private func primaryButtonLabel(_ title: String, icon: String, color: Color) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.subheadline.bold())
+            Text(title)
+                .font(.subheadline.bold())
+        }
+        .foregroundColor(.white)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+        .background(
+            LinearGradient(
+                colors: [color, color.opacity(0.82)],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .shadow(color: color.opacity(0.28), radius: 6, x: 0, y: 3)
+    }
+
+    private func logColor(for line: String) -> Color {
+        if line.contains("[ERR]") || line.contains("Gagal") || line.contains("Error") {
+            return EngineTheme.dangerAcc
+        }
+        if line.contains("[OK]") || line.contains("OK ->") || line.contains("Tersimpan") {
+            return EngineTheme.emeraldAcc
+        }
+        return EngineTheme.textPrimary
+    }
+
+    // MARK: - Logika Engine
 
     private func appendLog(_ msg: String) {
         logs.append(msg)
@@ -1049,15 +1304,6 @@ private extension View {
     func hideScrollContentBackground() -> some View {
         if #available(iOS 16.0, *) {
             self.scrollContentBackground(.hidden)
-        } else {
-            self
-        }
-    }
-
-    @ViewBuilder
-    func applyDarkNavBar() -> some View {
-        if #available(iOS 16.0, *) {
-            self.toolbarColorScheme(.dark, for: .navigationBar)
         } else {
             self
         }
