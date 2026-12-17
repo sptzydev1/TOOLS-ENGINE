@@ -146,10 +146,10 @@ private final class BackgroundTaskGuard {
     }
 }
 
-// MARK: - Struktur Penyimpanan Internal: <NamaAplikasi>/<Folder>/<File>
+// MARK: - Struktur Penyimpanan Internal: TOOLS-ENGINE/<Folder>/<File>
 
 private enum AppStorageLayout {
-    static let appFolderName = "TOOLS ENGINE"
+    static let appFolderName = "TOOLS-ENGINE"
 
     static func appRootURL() throws -> URL {
         guard let docsURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
@@ -178,7 +178,7 @@ private enum AppStorageLayout {
     }
 
     static func spoofFolderURL(isRbxml: Bool) throws -> URL {
-        try folderURL(isRbxml ? "SPOOF_RBXM" : "SPOOF_AUDIO")
+        try folderURL(isRbxml ? "SPOOF_ANIMASI" : "SPOOF_AUDIO")
     }
 }
 
@@ -216,7 +216,7 @@ private enum ToolFeatureRoute: String, CaseIterable, Identifiable {
         case .searchUser: return "Cek ID, username, friends, followers, following, inventory & profil"
         case .placeCreator: return "Buat place baru untuk akun pribadi atau komunitas"
         case .assetUploader: return "Unggah animasi, model, audio, atau decal via Open Cloud"
-        case .spoofDownloader: return "Simpan ke Documents/TOOLS ENGINE/SPOOF_AUDIO atau SPOOF_RBXM"
+        case .spoofDownloader: return "Simpan ke Di iPhone Saya/TOOLS-ENGINE/SPOOF_AUDIO atau SPOOF_ANIMASI"
         case .assetPermissions: return "Grant akses Use batch dengan retry & fallback satuan"
         case .voiceManager: return "Cek, aktifkan, atau nonaktifkan Voice Chat Universe"
         case .avatarR6: return "Cek atau ubah mode avatar MorphToR6 / PlayerChoice"
@@ -940,7 +940,7 @@ struct MainEngineTabView: View {
     @State private var showProfilePage = false
     @State private var isBusy = false
     @State private var logs: [String] = []
-    @State private var storagePathPreview: String = "Documents/TOOLS ENGINE"
+    @State private var storagePathPreview: String = "Documents/TOOLS-ENGINE"
 
     @State private var searchQuery = ""
     @State private var searchOutput = ""
@@ -1372,7 +1372,7 @@ struct MainEngineTabView: View {
     private var spoofDownloaderPage: some View {
         darkPageCard(
             title: "Downloader Spoof",
-            subtitle: "Simpan ke Documents/TOOLS ENGINE/\(spoofIsRbxml ? "SPOOF_RBXM" : "SPOOF_AUDIO")"
+            subtitle: "Simpan ke Di iPhone Saya/TOOLS-ENGINE/\(spoofIsRbxml ? "SPOOF_ANIMASI" : "SPOOF_AUDIO")"
         ) {
             styledSegmentedControl(
                 options: ["Audio (.mp3)", "RBXM (.rbxm)"],
@@ -1518,7 +1518,8 @@ struct MainEngineTabView: View {
 
                     Button {
                         refreshStoragePreview()
-                        appendLog("[OK] Direktori \(storagePathPreview) siap.")
+                        _ = try? AppStorageLayout.folderURL("SPOOF_AUDIO")
+                        appendLog("[OK] Direktori \(storagePathPreview)/SPOOF_AUDIO siap.")
                     } label: {
                         Text("Siapkan Folder")
                             .font(.caption.bold())
@@ -2267,7 +2268,7 @@ struct MainEngineTabView: View {
             return
         }
 
-        let subFolder = spoofIsRbxml ? "SPOOF_RBXM" : "SPOOF_AUDIO"
+        let subFolder = spoofIsRbxml ? "SPOOF_ANIMASI" : "SPOOF_AUDIO"
         _ = try? AppStorageLayout.folderURL(subFolder)
 
         AppNotificationManager.shared.requestPermissionIfNeeded()
@@ -2278,6 +2279,14 @@ struct MainEngineTabView: View {
             bgGuard.end()
         }
 
+        AppNotificationManager.shared.postProcessNotification(
+            title: "Downloader Spoof",
+            body: "Memulai proses \(targets.count) target ke \(subFolder)...",
+            route: .spoofDownloader,
+            identifier: "spoof_loop_progress",
+            isFinal: false
+        )
+
         let sid = await engine.initSpoofSession()
         appendLog("Session Spoof: \(sid) | Target: \(targets.count) -> \(storagePathPreview)/\(subFolder)")
 
@@ -2285,6 +2294,14 @@ struct MainEngineTabView: View {
         var fail = 0
         for (idx, item) in targets.enumerated() {
             appendLog("[\(idx + 1)/\(targets.count)] ID \(item.id)")
+            AppNotificationManager.shared.postProcessNotification(
+                title: "Downloader Spoof (\(idx + 1)/\(targets.count))",
+                body: "Memproses ID \(item.id)...",
+                route: .spoofDownloader,
+                identifier: "spoof_loop_progress",
+                isFinal: false
+            )
+
             if let details = await engine.fetchAssetDetails(assetId: item.id),
                !spoofIsRbxml,
                let typeId = details.AssetTypeId,
@@ -2295,7 +2312,8 @@ struct MainEngineTabView: View {
                     title: "Downloader Spoof (\(idx + 1)/\(targets.count))",
                     body: "ID \(item.id) bukan Audio.",
                     route: .spoofDownloader,
-                    identifier: "spoof_loop_progress"
+                    identifier: "spoof_loop_progress",
+                    isFinal: false
                 )
                 continue
             }
@@ -2309,7 +2327,8 @@ struct MainEngineTabView: View {
                     title: "Downloader Spoof (\(idx + 1)/\(targets.count))",
                     body: "Tersimpan \(finalURL.lastPathComponent)",
                     route: .spoofDownloader,
-                    identifier: "spoof_loop_progress"
+                    identifier: "spoof_loop_progress",
+                    isFinal: false
                 )
             } catch {
                 fail += 1
@@ -2318,7 +2337,8 @@ struct MainEngineTabView: View {
                     title: "Downloader Spoof (\(idx + 1)/\(targets.count))",
                     body: "ID \(item.id) gagal: \(error.localizedDescription)",
                     route: .spoofDownloader,
-                    identifier: "spoof_loop_progress"
+                    identifier: "spoof_loop_progress",
+                    isFinal: false
                 )
             }
         }
