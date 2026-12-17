@@ -4,7 +4,7 @@ import UserNotifications
 
 // MARK: - Model Sesi Profil
 
-private struct LoggedInProfile: Codable, Equatable {
+fileprivate struct LoggedInProfile: Codable, Equatable {
     let id: Int
     let name: String
     let displayName: String?
@@ -278,7 +278,7 @@ struct RootContainerView: View {
     private let engine = RobloxEngine()
 
     @State private var flow: SessionFlow = .splash
-    @State private var currentProfile: LoggedInProfile? = nil
+    fileprivate @State private var currentProfile: LoggedInProfile? = nil
     @State private var cookie: String = KeychainStore.load(key: "roblox_cookie")
     @State private var apiKey: String = KeychainStore.load(key: "roblox_apikey")
     @State private var loginNotice: String = ""
@@ -720,7 +720,7 @@ private struct ProfileAvatarBadge: View {
 private struct ProfilePageView: View {
     @Binding var cookie: String
     @Binding var apiKey: String
-    @Binding var currentProfile: LoggedInProfile?
+    fileprivate @Binding var currentProfile: LoggedInProfile?
     @Environment(\.presentationMode) private var presentationMode
 
     let engine: RobloxEngine
@@ -932,7 +932,7 @@ struct MainEngineTabView: View {
 
     @Binding var cookie: String
     @Binding var apiKey: String
-    @Binding var currentProfile: LoggedInProfile?
+    fileprivate @Binding var currentProfile: LoggedInProfile?
     let onForceLogout: (String) -> Void
 
     @State private var cookieStatus: String = "Tervalidasi"
