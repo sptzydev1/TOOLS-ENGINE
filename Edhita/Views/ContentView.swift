@@ -663,7 +663,7 @@ private struct LoginView: View {
 
 // MARK: - Komponen Avatar Bulat
 
-private struct ProfileAvatarBadge: View {
+fileprivate struct ProfileAvatarBadge: View {
     let profile: LoggedInProfile?
     var size: CGFloat = 34
 
