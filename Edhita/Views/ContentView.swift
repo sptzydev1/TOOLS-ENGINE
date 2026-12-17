@@ -278,7 +278,7 @@ struct RootContainerView: View {
     private let engine = RobloxEngine()
 
     @State private var flow: SessionFlow = .splash
-    fileprivate @State private var currentProfile: LoggedInProfile? = nil
+    @State fileprivate var currentProfile: LoggedInProfile? = nil
     @State private var cookie: String = KeychainStore.load(key: "roblox_cookie")
     @State private var apiKey: String = KeychainStore.load(key: "roblox_apikey")
     @State private var loginNotice: String = ""
@@ -720,7 +720,7 @@ fileprivate struct ProfileAvatarBadge: View {
 private struct ProfilePageView: View {
     @Binding var cookie: String
     @Binding var apiKey: String
-    fileprivate @Binding var currentProfile: LoggedInProfile?
+    @Binding fileprivate var currentProfile: LoggedInProfile?
     @Environment(\.presentationMode) private var presentationMode
 
     let engine: RobloxEngine
@@ -929,7 +929,7 @@ struct MainEngineTabView: View {
 
     @Binding var cookie: String
     @Binding var apiKey: String
-    fileprivate @Binding var currentProfile: LoggedInProfile?
+    @Binding fileprivate var currentProfile: LoggedInProfile?
     let onForceLogout: (String) -> Void
 
     @State private var cookieStatus: String = "Tervalidasi"
