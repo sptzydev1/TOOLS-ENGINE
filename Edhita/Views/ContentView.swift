@@ -2,6 +2,32 @@ import SwiftUI
 import UniformTypeIdentifiers
 import UserNotifications
 
+// MARK: - Model Sesi Profil
+
+private struct LoggedInProfile: Codable, Equatable {
+    let id: Int
+    let name: String
+    let displayName: String?
+    let avatarURL: String?
+
+    var effectiveDisplayName: String {
+        if let d = displayName, !d.isEmpty { return d }
+        return name
+    }
+
+    var initials: String {
+        let trimmed = effectiveDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let first = trimmed.first else { return "?" }
+        return String(first).uppercased()
+    }
+}
+
+private enum SessionFlow {
+    case splash
+    case login
+    case home
+}
+
 // MARK: - Pengelola Notifikasi & Background iOS
 
 private final class AppNotificationManager: NSObject, UNUserNotificationCenterDelegate {
@@ -225,8 +251,37 @@ private enum ToolFeatureRoute: String, CaseIterable, Identifiable {
     }
 }
 
+// MARK: - Helper Fetch Avatar Roblox
+
+private func fetchRobloxAvatarURL(userId: Int) async -> String? {
+    guard let url = URL(string: "https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=\(userId)&size=150x150&format=Png&isCircular=false") else {
+        return nil
+    }
+    do {
+        let (data, response) = try await URLSession.shared.data(from: url)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { return nil }
+        if let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let list = json["data"] as? [[String: Any]],
+           let first = list.first,
+           let imageUrl = first["imageUrl"] as? String {
+            return imageUrl
+        }
+    } catch {
+        return nil
+    }
+    return nil
+}
+
+// MARK: - Root Container (Splash -> Login -> Home)
+
 struct RootContainerView: View {
-    @State private var showSplash = true
+    private let engine = RobloxEngine()
+
+    @State private var flow: SessionFlow = .splash
+    @State private var currentProfile: LoggedInProfile? = nil
+    @State private var cookie: String = KeychainStore.load(key: "roblox_cookie")
+    @State private var apiKey: String = KeychainStore.load(key: "roblox_apikey")
+    @State private var loginNotice: String = ""
 
     init() {
         let navAppearance = UINavigationBarAppearance()
@@ -257,12 +312,39 @@ struct RootContainerView: View {
         ZStack {
             EngineTheme.darkCanvas.ignoresSafeArea()
 
-            if showSplash {
+            switch flow {
+            case .splash:
                 SplashScreenView()
                     .transition(.opacity)
-            } else {
-                MainEngineTabView()
-                    .transition(.opacity)
+            case .login:
+                LoginView(
+                    initialCookie: cookie,
+                    initialApiKey: apiKey,
+                    noticeMessage: loginNotice,
+                    engine: engine
+                ) { newCookie, newApiKey, profile in
+                    cookie = newCookie
+                    apiKey = newApiKey
+                    KeychainStore.save(key: "roblox_cookie", value: newCookie)
+                    KeychainStore.save(key: "roblox_apikey", value: newApiKey)
+                    saveProfileCache(profile)
+                    currentProfile = profile
+                    loginNotice = ""
+                    withAnimation(.easeInOut(duration: 0.35)) {
+                        flow = .home
+                    }
+                }
+                .transition(.opacity)
+            case .home:
+                MainEngineTabView(
+                    cookie: $cookie,
+                    apiKey: $apiKey,
+                    currentProfile: $currentProfile,
+                    onForceLogout: { reason in
+                        performLogout(reason: reason)
+                    }
+                )
+                .transition(.opacity)
             }
         }
         .preferredColorScheme(.dark)
@@ -270,13 +352,60 @@ struct RootContainerView: View {
             AppNotificationManager.shared.requestPermissionIfNeeded()
         }
         .task {
-            try? await Task.sleep(nanoseconds: 1_800_000_000)
+            await bootstrapSessionAfterSplash()
+        }
+    }
+
+    private func bootstrapSessionAfterSplash() async {
+        try? await Task.sleep(nanoseconds: 1_600_000_000)
+
+        let savedCookie = KeychainStore.load(key: "roblox_cookie").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !savedCookie.isEmpty else {
             withAnimation(.easeInOut(duration: 0.35)) {
-                showSplash = false
+                flow = .login
             }
+            return
+        }
+
+        do {
+            let user = try await engine.checkAuthenticatedUser(cookie: savedCookie)
+            let avatar = await fetchRobloxAvatarURL(userId: user.id)
+            let profile = LoggedInProfile(
+                id: user.id,
+                name: user.name,
+                displayName: user.name,
+                avatarURL: avatar
+            )
+            cookie = savedCookie
+            currentProfile = profile
+            saveProfileCache(profile)
+            withAnimation(.easeInOut(duration: 0.35)) {
+                flow = .home
+            }
+        } catch {
+            performLogout(reason: "Sesi login tidak valid lagi. Silakan login kembali.")
+        }
+    }
+
+    private func performLogout(reason: String) {
+        cookie = ""
+        currentProfile = nil
+        KeychainStore.save(key: "roblox_cookie", value: "")
+        UserDefaults.standard.removeObject(forKey: "tools_engine_profile_cache")
+        loginNotice = reason
+        withAnimation(.easeInOut(duration: 0.3)) {
+            flow = .login
+        }
+    }
+
+    private func saveProfileCache(_ profile: LoggedInProfile) {
+        if let data = try? JSONEncoder().encode(profile) {
+            UserDefaults.standard.set(data, forKey: "tools_engine_profile_cache")
         }
     }
 }
+
+// MARK: - Splash Screen
 
 struct SplashScreenView: View {
     @State private var pulse = false
@@ -330,17 +459,488 @@ struct SplashScreenView: View {
     }
 }
 
+// MARK: - Halaman Login
+
+private struct LoginView: View {
+    @State private var cookieInput: String
+    @State private var apiKeyInput: String
+    @State private var isLoading = false
+    @State private var errorMessage: String
+
+    let engine: RobloxEngine
+    let onSuccess: (String, String, LoggedInProfile) -> Void
+
+    init(
+        initialCookie: String,
+        initialApiKey: String,
+        noticeMessage: String,
+        engine: RobloxEngine,
+        onSuccess: @escaping (String, String, LoggedInProfile) -> Void
+    ) {
+        _cookieInput = State(initialValue: initialCookie)
+        _apiKeyInput = State(initialValue: initialApiKey)
+        _errorMessage = State(initialValue: noticeMessage)
+        self.engine = engine
+        self.onSuccess = onSuccess
+    }
+
+    var body: some View {
+        ZStack {
+            EngineTheme.darkCanvas.ignoresSafeArea()
+
+            ScrollView {
+                VStack(spacing: 20) {
+                    VStack(spacing: 10) {
+                        Image(systemName: "person.badge.key.fill")
+                            .font(.system(size: 40, weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(20)
+                            .background(
+                                LinearGradient(
+                                    colors: [EngineTheme.cyanAcc, EngineTheme.purpleAcc],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                            .shadow(color: EngineTheme.cyanAcc.opacity(0.32), radius: 12, x: 0, y: 6)
+
+                        Text("Login TOOLS ENGINE")
+                            .font(.title2.bold())
+                            .foregroundColor(EngineTheme.textPrimary)
+
+                        Text("Masuk menggunakan cookie .ROBLOSECURITY untuk memuat profil avatar dan menyimpan sesi otomatis.")
+                            .font(.caption)
+                            .foregroundColor(EngineTheme.textSecondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 12)
+                    }
+                    .padding(.top, 36)
+
+                    VStack(alignment: .leading, spacing: 14) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Cookie .ROBLOSECURITY (Wajib)")
+                                .font(.caption.bold())
+                                .foregroundColor(EngineTheme.textSecondary)
+                            ZStack(alignment: .leading) {
+                                if cookieInput.isEmpty {
+                                    Text("Tempel cookie .ROBLOSECURITY di sini")
+                                        .font(.subheadline)
+                                        .foregroundColor(EngineTheme.textSecondary.opacity(0.6))
+                                }
+                                SecureField("", text: $cookieInput)
+                                    .font(.subheadline)
+                                    .foregroundColor(EngineTheme.textPrimary)
+                                    .autocapitalization(.none)
+                                    .disableAutocorrection(true)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 12)
+                            .background(EngineTheme.fieldSurface)
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .stroke(EngineTheme.borderLine, lineWidth: 1)
+                            )
+                        }
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Open Cloud API Key (Opsional)")
+                                .font(.caption.bold())
+                                .foregroundColor(EngineTheme.textSecondary)
+                            ZStack(alignment: .leading) {
+                                if apiKeyInput.isEmpty {
+                                    Text("x-api-key (bisa diisi nanti di Profile)")
+                                        .font(.subheadline)
+                                        .foregroundColor(EngineTheme.textSecondary.opacity(0.6))
+                                }
+                                SecureField("", text: $apiKeyInput)
+                                    .font(.subheadline)
+                                    .foregroundColor(EngineTheme.textPrimary)
+                                    .autocapitalization(.none)
+                                    .disableAutocorrection(true)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 12)
+                            .background(EngineTheme.fieldSurface)
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .stroke(EngineTheme.borderLine, lineWidth: 1)
+                            )
+                        }
+
+                        if !errorMessage.isEmpty {
+                            HStack(alignment: .top, spacing: 8) {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .foregroundColor(EngineTheme.dangerAcc)
+                                    .font(.caption)
+                                Text(errorMessage)
+                                    .font(.caption)
+                                    .foregroundColor(EngineTheme.dangerAcc)
+                            }
+                            .padding(10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(EngineTheme.dangerAcc.opacity(0.12))
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
+
+                        Button {
+                            Task { await performLogin() }
+                        } label: {
+                            HStack(spacing: 8) {
+                                if isLoading {
+                                    ProgressView()
+                                        .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                                } else {
+                                    Image(systemName: "arrow.right.circle.fill")
+                                        .font(.subheadline.bold())
+                                }
+                                Text(isLoading ? "Memverifikasi Sesi..." : "Masuk & Simpan Sesi")
+                                    .font(.subheadline.bold())
+                            }
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 13)
+                            .background(
+                                LinearGradient(
+                                    colors: [EngineTheme.cyanAcc, EngineTheme.purpleAcc],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .shadow(color: EngineTheme.cyanAcc.opacity(0.28), radius: 8, x: 0, y: 4)
+                        }
+                        .disabled(isLoading)
+                    }
+                    .padding(18)
+                    .background(EngineTheme.cardSurface)
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .stroke(EngineTheme.borderLine, lineWidth: 1)
+                    )
+
+                    Text("Sesi disimpan aman di iOS Keychain dan otomatis keluar jika cookie tidak valid.")
+                        .font(.caption2)
+                        .foregroundColor(EngineTheme.textSecondary)
+                        .multilineTextAlignment(.center)
+                }
+                .padding()
+            }
+        }
+    }
+
+    private func performLogin() async {
+        let trimmedCookie = cookieInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedApiKey = apiKeyInput.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        guard !trimmedCookie.isEmpty else {
+            errorMessage = "Cookie .ROBLOSECURITY tidak boleh kosong."
+            return
+        }
+
+        isLoading = true
+        errorMessage = ""
+        defer { isLoading = false }
+
+        do {
+            let user = try await engine.checkAuthenticatedUser(cookie: trimmedCookie)
+            let avatarURL = await fetchRobloxAvatarURL(userId: user.id)
+            let profile = LoggedInProfile(
+                id: user.id,
+                name: user.name,
+                displayName: user.name,
+                avatarURL: avatarURL
+            )
+            onSuccess(trimmedCookie, trimmedApiKey, profile)
+        } catch {
+            errorMessage = "Login gagal: \(error.localizedDescription)"
+        }
+    }
+}
+
+// MARK: - Komponen Avatar Bulat
+
+private struct ProfileAvatarBadge: View {
+    let profile: LoggedInProfile?
+    var size: CGFloat = 34
+
+    var body: some View {
+        ZStack {
+            if let urlStr = profile?.avatarURL, let url = URL(string: urlStr) {
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image
+                            .resizable()
+                            .scaledToFill()
+                    default:
+                        fallbackAvatar
+                    }
+                }
+            } else {
+                fallbackAvatar
+            }
+        }
+        .frame(width: size, height: size)
+        .background(EngineTheme.elevatedSurface)
+        .clipShape(Circle())
+        .overlay(
+            Circle()
+                .stroke(
+                    LinearGradient(
+                        colors: [EngineTheme.cyanAcc, EngineTheme.purpleAcc],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: size > 50 ? 2.5 : 1.5
+                )
+        )
+    }
+
+    private var fallbackAvatar: some View {
+        Text(profile?.initials ?? "?")
+            .font(.system(size: size * 0.42, weight: .bold))
+            .foregroundColor(.white)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(
+                LinearGradient(
+                    colors: [EngineTheme.cyanAcc.opacity(0.6), EngineTheme.purpleAcc.opacity(0.6)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+    }
+}
+
+// MARK: - Halaman Profile
+
+private struct ProfilePageView: View {
+    @Binding var cookie: String
+    @Binding var apiKey: String
+    @Binding var currentProfile: LoggedInProfile?
+    @Environment(\.presentationMode) private var presentationMode
+
+    let engine: RobloxEngine
+    let onForceLogout: (String) -> Void
+
+    @State private var draftCookie = ""
+    @State private var draftApiKey = ""
+    @State private var isChecking = false
+    @State private var statusMessage = ""
+    @State private var apiKeyValidText = "Belum dicek"
+
+    var body: some View {
+        ZStack {
+            EngineTheme.darkCanvas.ignoresSafeArea()
+
+            ScrollView {
+                VStack(spacing: 14) {
+                    // Header Info Profile
+                    VStack(spacing: 10) {
+                        ProfileAvatarBadge(profile: currentProfile, size: 88)
+                            .shadow(color: EngineTheme.cyanAcc.opacity(0.32), radius: 12, x: 0, y: 4)
+
+                        Text(currentProfile?.effectiveDisplayName ?? "Pengguna")
+                            .font(.title3.bold())
+                            .foregroundColor(EngineTheme.textPrimary)
+
+                        Text("@\(currentProfile?.name ?? "-") • ID: \(currentProfile.map { String($0.id) } ?? "-")")
+                            .font(.caption.weight(.medium))
+                            .foregroundColor(EngineTheme.cyanAcc)
+
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(EngineTheme.emeraldAcc)
+                                .frame(width: 8, height: 8)
+                            Text("Sesi Aktif & Tersimpan di Keychain")
+                                .font(.caption2.bold())
+                                .foregroundColor(EngineTheme.emeraldAcc)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(EngineTheme.emeraldAcc.opacity(0.14))
+                        .clipShape(Capsule())
+                    }
+                    .padding(20)
+                    .frame(maxWidth: .infinity)
+                    .background(EngineTheme.cardSurface)
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .stroke(EngineTheme.borderLine, lineWidth: 1)
+                    )
+
+                    // Setting Login
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Setting Login & Sesi")
+                            .font(.headline.bold())
+                            .foregroundColor(EngineTheme.textPrimary)
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Cookie .ROBLOSECURITY")
+                                .font(.caption2.bold())
+                                .foregroundColor(EngineTheme.textSecondary)
+                            SecureField("Perbarui cookie", text: $draftCookie)
+                                .font(.subheadline)
+                                .foregroundColor(EngineTheme.textPrimary)
+                                .autocapitalization(.none)
+                                .disableAutocorrection(true)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 10)
+                                .background(EngineTheme.fieldSurface)
+                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(EngineTheme.borderLine))
+                        }
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Open Cloud API Key (\(apiKeyValidText))")
+                                .font(.caption2.bold())
+                                .foregroundColor(EngineTheme.textSecondary)
+                            SecureField("Perbarui x-api-key", text: $draftApiKey)
+                                .font(.subheadline)
+                                .foregroundColor(EngineTheme.textPrimary)
+                                .autocapitalization(.none)
+                                .disableAutocorrection(true)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 10)
+                                .background(EngineTheme.fieldSurface)
+                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(EngineTheme.borderLine))
+                        }
+
+                        if !statusMessage.isEmpty {
+                            Text(statusMessage)
+                                .font(.caption)
+                                .foregroundColor(EngineTheme.cyanAcc)
+                        }
+
+                        Button {
+                            Task { await saveAndRevalidateLogin() }
+                        } label: {
+                            HStack(spacing: 8) {
+                                if isChecking {
+                                    ProgressView().progressViewStyle(CircularProgressViewStyle(tint: .white))
+                                } else {
+                                    Image(systemName: "checkmark.circle.fill")
+                                }
+                                Text(isChecking ? "Memvalidasi..." : "Simpan & Validasi Ulang")
+                                    .font(.subheadline.bold())
+                            }
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(EngineTheme.cyanAcc)
+                            .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                        }
+                        .disabled(isChecking)
+                    }
+                    .padding(16)
+                    .background(EngineTheme.cardSurface)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(EngineTheme.borderLine))
+
+                    // Navigasi & Logout
+                    VStack(spacing: 10) {
+                        Button {
+                            presentationMode.wrappedValue.dismiss()
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "house.fill")
+                                Text("Kembali ke Home")
+                                    .font(.subheadline.bold())
+                            }
+                            .foregroundColor(EngineTheme.textPrimary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(EngineTheme.elevatedSurface)
+                            .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(EngineTheme.borderLine))
+                        }
+
+                        Button {
+                            onForceLogout("Anda telah logout dari akun.")
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "rectangle.portrait.and.arrow.right")
+                                Text("Logout")
+                                    .font(.subheadline.bold())
+                            }
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(EngineTheme.dangerAcc)
+                            .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                        }
+                    }
+                }
+                .padding()
+            }
+        }
+        .navigationTitle("Profile")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            draftCookie = cookie
+            draftApiKey = apiKey
+        }
+    }
+
+    private func saveAndRevalidateLogin() async {
+        let trimmedCookie = draftCookie.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedApiKey = draftApiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedCookie.isEmpty else {
+            onForceLogout("Cookie kosong. Sesi ditutup otomatis.")
+            return
+        }
+
+        isChecking = true
+        defer { isChecking = false }
+
+        do {
+            let user = try await engine.checkAuthenticatedUser(cookie: trimmedCookie)
+            let avatarURL = await fetchRobloxAvatarURL(userId: user.id)
+            cookie = trimmedCookie
+            apiKey = trimmedApiKey
+            KeychainStore.save(key: "roblox_cookie", value: trimmedCookie)
+            KeychainStore.save(key: "roblox_apikey", value: trimmedApiKey)
+            currentProfile = LoggedInProfile(
+                id: user.id,
+                name: user.name,
+                displayName: user.name,
+                avatarURL: avatarURL
+            )
+            if !trimmedApiKey.isEmpty {
+                let ok = await engine.validateApiKey(trimmedApiKey)
+                apiKeyValidText = ok ? "Valid" : "Tidak Valid"
+            } else {
+                apiKeyValidText = "Kosong"
+            }
+            statusMessage = "Profil dan sesi berhasil diperbarui."
+        } catch {
+            onForceLogout("Sesi login tidak valid lagi. Anda dikeluarkan otomatis.")
+        }
+    }
+}
+
+// MARK: - Main Home Tab View
+
 struct MainEngineTabView: View {
     private let engine = RobloxEngine()
     private let bgGuard = BackgroundTaskGuard()
 
-    @State private var cookie: String = KeychainStore.load(key: "roblox_cookie")
-    @State private var apiKey: String = KeychainStore.load(key: "roblox_apikey")
-    @State private var cookieStatus: String = "Belum dicek"
+    @Binding var cookie: String
+    @Binding var apiKey: String
+    @Binding var currentProfile: LoggedInProfile?
+    let onForceLogout: (String) -> Void
+
+    @State private var cookieStatus: String = "Tervalidasi"
     @State private var apiKeyStatus: String = "Belum dicek"
 
     @State private var selectedTab = 0
     @State private var activeRoute: ToolFeatureRoute? = nil
+    @State private var showProfilePage = false
     @State private var isBusy = false
     @State private var logs: [String] = []
     @State private var storagePathPreview: String = "Documents/TOOLS ENGINE"
@@ -393,6 +993,7 @@ struct MainEngineTabView: View {
             refreshStoragePreview()
             AppNotificationManager.shared.setRouteHandler { route in
                 selectedTab = 0
+                showProfilePage = false
                 activeRoute = route
             }
         }
@@ -434,6 +1035,21 @@ struct MainEngineTabView: View {
                 )
                 .hidden()
 
+                NavigationLink(
+                    isActive: $showProfilePage,
+                    destination: {
+                        ProfilePageView(
+                            cookie: $cookie,
+                            apiKey: $apiKey,
+                            currentProfile: $currentProfile,
+                            engine: engine,
+                            onForceLogout: onForceLogout
+                        )
+                    },
+                    label: { EmptyView() }
+                )
+                .hidden()
+
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         bannerCard
@@ -468,6 +1084,16 @@ struct MainEngineTabView: View {
             }
             .navigationTitle("TOOLS ENGINE")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button {
+                        showProfilePage = true
+                    } label: {
+                        ProfileAvatarBadge(profile: currentProfile, size: 32)
+                    }
+                    .accessibilityLabel("Buka halaman profil")
+                }
+            }
         }
         .navigationViewStyle(.stack)
     }
@@ -491,7 +1117,7 @@ struct MainEngineTabView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("TOOLS ENGINE")
+                    Text("Halo, \(currentProfile?.effectiveDisplayName ?? "Developer")")
                         .font(.headline.bold())
                         .foregroundColor(EngineTheme.textPrimary)
                     Text("Notifikasi • Background • \(storagePathPreview)")
@@ -516,7 +1142,7 @@ struct MainEngineTabView: View {
                 }
             }
 
-            Text("Setiap loop proses memunculkan notifikasi (tap untuk membuka modul), berjalan di latar belakang, dan menyimpan hasil ke folder aplikasi.")
+            Text("Ketuk foto profil bulat di kanan atas untuk melihat info lengkap akun, mengatur login, atau logout.")
                 .font(.caption)
                 .foregroundColor(EngineTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1258,11 +1884,14 @@ struct MainEngineTabView: View {
         defer { isBusy = false }
         do {
             let u = try await engine.checkAuthenticatedUser(cookie: cookie)
+            let avatarURL = await fetchRobloxAvatarURL(userId: u.id)
+            currentProfile = LoggedInProfile(id: u.id, name: u.name, displayName: u.name, avatarURL: avatarURL)
             cookieStatus = "✔ \(u.name) (\(u.id))"
             appendLog("[OK] Cookie valid: \(u.name)")
         } catch {
             cookieStatus = "✖ Gagal"
-            appendLog("[ERR] Cookie: \(error.localizedDescription)")
+            appendLog("[ERR] Cookie tidak valid -> logout otomatis.")
+            onForceLogout("Sesi login tidak valid lagi. Silakan login kembali.")
         }
     }
 
