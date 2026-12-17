@@ -152,7 +152,11 @@ actor RobloxEngine {
     }
 
     nonisolated func ensureSubdir(_ relativePath: String) throws -> URL {
-        let url = documentsURL().appendingPathComponent(relativePath, isDirectory: true)
+        let appRoot = documentsURL().appendingPathComponent("TOOLS-ENGINE", isDirectory: true)
+        try FileManager.default.createDirectory(at: appRoot, withIntermediateDirectories: true)
+
+        let trimmed = relativePath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let url = trimmed.isEmpty ? appRoot : appRoot.appendingPathComponent(trimmed, isDirectory: true)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
     }
@@ -797,7 +801,7 @@ actor RobloxEngine {
             throw EngineError.httpError((dlResp as? HTTPURLResponse)?.statusCode ?? 0, "Gagal mengunduh file")
         }
 
-        let subDirName = isRbxml ? "SPOOF/animasi" : "SPOOF/music"
+        let subDirName = isRbxml ? "SPOOF_ANIMASI" : "SPOOF_AUDIO"
         let outDir = try ensureSubdir(subDirName)
         let ext = (rawFilename as NSString).pathExtension.isEmpty ? (isRbxml ? "rbxm" : "mp3") : (rawFilename as NSString).pathExtension
 
