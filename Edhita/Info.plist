@@ -15,5 +15,9 @@
 	</array>
 	<key>NSUserTrackingUsageDescription</key>
 	<string>It will be used to deliver personalized ads to you.</string>
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSupportsOpeningDocumentsInPlace</key>
+	<true/>
 </dict>
 </plist>
