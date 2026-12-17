@@ -19,7 +19,7 @@ struct EdhitaApp: App {
         guard let docsURL = fm.urls(for: .documentDirectory, in: .userDomainMask).first else {
             return
         }
-        let appFolder = docsURL.appendingPathComponent("TOOL ENGINE", isDirectory: true)
+        let appFolder = docsURL.appendingPathComponent("TOOLS-ENGINE", isDirectory: true)
         let spoofFolder = appFolder.appendingPathComponent("SPOOF_AUDIO", isDirectory: true)
 
         try? fm.createDirectory(at: appFolder, withIntermediateDirectories: true)
