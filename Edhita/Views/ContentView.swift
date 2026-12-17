@@ -738,7 +738,6 @@ private struct ProfilePageView: View {
 
             ScrollView {
                 VStack(spacing: 14) {
-                    // Header Info Profile
                     VStack(spacing: 10) {
                         ProfileAvatarBadge(profile: currentProfile, size: 88)
                             .shadow(color: EngineTheme.cyanAcc.opacity(0.32), radius: 12, x: 0, y: 4)
@@ -773,7 +772,6 @@ private struct ProfilePageView: View {
                             .stroke(EngineTheme.borderLine, lineWidth: 1)
                     )
 
-                    // Setting Login
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Setting Login & Sesi")
                             .font(.headline.bold())
@@ -842,7 +840,6 @@ private struct ProfilePageView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(EngineTheme.borderLine))
 
-                    // Navigasi & Logout
                     VStack(spacing: 10) {
                         Button {
                             presentationMode.wrappedValue.dismiss()
