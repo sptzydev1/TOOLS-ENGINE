@@ -52,7 +52,7 @@ class KyyNsdManager(context: Context) {
                 found.remove(name)
                 onPeersUpdated(found.values.toList())
             }
-            override fun onDiscoveryFailed(serviceType: String, errorCode: Int) {}
+            override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {}
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {}
         }
         discoveryListener = discListener
