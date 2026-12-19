@@ -37,7 +37,7 @@
 		9BFDA6D5289BEAAB007EE921 /* Constants.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BFDA6D4289BEAAB007EE921 /* Constants.swift */; };
 		9BFDA6DC289BF6EB007EE921 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 9BFDA6DE289BF6EB007EE921 /* Localizable.strings */; };
 		9BFDA6E1289D3C8C007EE921 /* PlaceholderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BFDA6E0289D3C8C007EE921 /* PlaceholderView.swift */; };
-		9BTE00012F14000100112233 /* RobloxEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BTE00022F14000100112233 /* RobloxEngine.swift */; };
+		9BTE00012F14000100112233 /* KyyModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BTE00022F14000100112233 /* KyyModels.swift */; };
 		9BTE00032F14000100112233 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BTE00042F14000100112233 /* ContentView.swift */; };
 /* End PBXBuildFile section */
 
@@ -93,7 +93,7 @@
 		9BFDA6DD289BF6EB007EE921 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		9BFDA6DF289BF6EC007EE921 /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/Localizable.strings; sourceTree = "<group>"; };
 		9BFDA6E0289D3C8C007EE921 /* PlaceholderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceholderView.swift; sourceTree = "<group>"; };
-		9BTE00022F14000100112233 /* RobloxEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RobloxEngine.swift; sourceTree = "<group>"; };
+		9BTE00022F14000100112233 /* KyyModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KyyModels.swift; sourceTree = "<group>"; };
 		9BTE00042F14000100112233 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -151,7 +151,7 @@
 				9B376954288D8E1E002392EB /* Models */,
 				9B376955288D8E25002392EB /* Views */,
 				9B37692A288D8D46002392EB /* EdhitaApp.swift */,
-				9BTE00022F14000100112233 /* RobloxEngine.swift */,
+				9BTE00022F14000100112233 /* KyyModels.swift */,
 				9BFDA6D2289BE9F8007EE921 /* AppDelegate.swift */,
 				9B37692E288D8D47002392EB /* Assets.xcassets */,
 				9B376930288D8D47002392EB /* Preview Content */,
@@ -363,7 +363,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				9BTE00012F14000100112233 /* RobloxEngine.swift in Sources */,
+				9BTE00012F14000100112233 /* KyyModels.swift in Sources */,
 				9BTE00032F14000100112233 /* ContentView.swift in Sources */,
 				9BFDA6B32895FC95007EE921 /* PromptView.swift in Sources */,
 				9BFDA6B928981A76007EE921 /* SafariView.swift in Sources */,
@@ -720,7 +720,7 @@
 			defaultConfigurationName = Release;
 		};
 		9B376951288D8D47002392EB /* Build configuration list for PBXNativeTarget "EdhitaUITests" */ = {
-			isa = XCConfigurationList;
+			isa = XCBuildConfiguration;
 			buildConfigurations = (
 				9B376952288D8D47002392EB /* Debug */,
 				9B376953288D8D47002392EB /* Release */,
