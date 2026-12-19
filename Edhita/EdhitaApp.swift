@@ -1,7 +1,7 @@
 import SwiftUI
 import UserNotifications
 
-final class KyyNotificationManager: NSObject, UNUserNotificationCenterDelegate {
+final class KyyNotificationManager: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
     static let shared = KyyNotificationManager()
 
     var onOpenTab: ((KyyTab) -> Void)?
@@ -132,34 +132,36 @@ final class KyyNotificationManager: NSObject, UNUserNotificationCenterDelegate {
         let info = response.notification.request.content.userInfo
         let peerId = (info["peerId"] as? String) ?? ""
         let taskId = (info["taskId"] as? String) ?? ""
+        let actionId = response.actionIdentifier
+        let replyText = (response as? UNTextInputNotificationResponse)?.userText
 
-        switch response.actionIdentifier {
-        case Self.actReply:
-            if let textResp = response as? UNTextInputNotificationResponse {
-                onReplyMessage?(peerId, textResp.userText)
+        DispatchQueue.main.async {
+            switch actionId {
+            case Self.actReply:
+                if let text = replyText {
+                    self.onReplyMessage?(peerId, text)
+                }
+            case Self.actAcceptCall:
+                self.onCallAction?(peerId, true)
+                self.routeToTab(.chat)
+            case Self.actRejectCall:
+                self.onCallAction?(peerId, false)
+            case Self.actCancelTransfer:
+                self.onCancelTransfer?(taskId)
+            default:
+                if let rawTab = info["tab"] as? String, let tab = KyyTab(rawValue: rawTab) {
+                    self.routeToTab(tab)
+                }
             }
-        case Self.actAcceptCall:
-            onCallAction?(peerId, true)
-            routeToTab(.chat)
-        case Self.actRejectCall:
-            onCallAction?(peerId, false)
-        case Self.actCancelTransfer:
-            onCancelTransfer?(taskId)
-        default:
-            if let rawTab = info["tab"] as? String, let tab = KyyTab(rawValue: rawTab) {
-                routeToTab(tab)
-            }
+            completionHandler()
         }
-        completionHandler()
     }
 
     private func routeToTab(_ tab: KyyTab) {
-        DispatchQueue.main.async {
-            if let handler = self.onOpenTab {
-                handler(tab)
-            } else {
-                self.pendingTab = tab
-            }
+        if let handler = onOpenTab {
+            handler(tab)
+        } else {
+            pendingTab = tab
         }
     }
 }
