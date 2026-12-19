@@ -1,15 +1,59 @@
 workflows:
+  run_tests:
+    steps:
+      - activate-ssh-key@4:
+          run_if: '{{getenv "SSH_RSA_PRIVATE_KEY" | ne ""}}'
+      - git-clone@8: {}
+      - cache-pull@2: {}
+      - script@1:
+          title: Ensure Gradle Wrapper exists in android/
+          inputs:
+            content: |
+              #!/usr/bin/env bash
+              set -euo pipefail
+              if [ ! -f "android/gradlew" ] || [ ! -f "android/gradle/wrapper/gradle-wrapper.jar" ]; then
+                if command -v gradle >/dev/null 2>&1; then
+                  (cd android && gradle wrapper --gradle-version 8.9 --no-daemon)
+                else
+                  echo "Gradle CLI tidak tersedia di container ini." >&2
+                  exit 1
+                fi
+              fi
+              chmod +x android/gradlew
+      - install-missing-android-tools@3:
+          inputs:
+            gradlew_path: android/gradlew
+      - android-unit-test@1:
+          inputs:
+            project_location: android
+            module: app
+      - cache-push@2: {}
+      - deploy-to-bitrise-io@2: {}
+
   build_android_apk:
     steps:
+      - activate-ssh-key@4:
+          run_if: '{{getenv "SSH_RSA_PRIVATE_KEY" | ne ""}}'
       - git-clone@8: {}
-      - install-missing-android-tools@3: {}
+      - cache-pull@2: {}
+      - script@1:
+          title: Ensure Gradle Wrapper exists in android/
+          inputs:
+            content: |
+              #!/usr/bin/env bash
+              set -euo pipefail
+              if [ ! -f "android/gradlew" ] || [ ! -f "android/gradle/wrapper/gradle-wrapper.jar" ]; then
+                gradle wrapper --gradle-version 8.9 --no-daemon -p android
+              fi
+              chmod +x android/gradlew
+      - install-missing-android-tools@3:
+          inputs:
+            gradlew_path: android/gradlew
       - gradle-runner@2:
           inputs:
             gradle_file: android/build.gradle.kts
             gradle_task: assembleDebug assembleRelease
-      - deploy-to-bitrise-io@2:
-          inputs:
-            deploy_path: $BITRISE_DEPLOY_DIR
+            gradlew_path: android/gradlew
       - script@1:
           title: Copy APK artifacts to BITRISE_DEPLOY_DIR
           inputs:
@@ -18,3 +62,4 @@ workflows:
               set -euo pipefail
               mkdir -p "$BITRISE_DEPLOY_DIR"
               find android/app/build/outputs/apk -type f -name "*.apk" -exec cp -v {} "$BITRISE_DEPLOY_DIR/" \;
+      - deploy-to-bitrise-io@2: {}
