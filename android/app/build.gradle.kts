@@ -45,8 +45,6 @@ android {
         warningsAsErrors = false
         htmlReport = true
         xmlReport = true
-        htmlOutput = file("build/reports/lint-results-debug.html")
-        xmlOutput = file("build/reports/lint-results-debug.xml")
     }
 }
 
