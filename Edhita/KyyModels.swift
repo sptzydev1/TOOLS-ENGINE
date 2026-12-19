@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 import Network
 
 enum KyyTheme {
@@ -148,7 +149,7 @@ enum KyyStorage {
     }
 }
 
-/// Discovery Bonjour lokal (tanpa internet) untuk mendeteksi peer iOS/Android di LAN yang sama.
+@MainActor
 final class KyyP2PManager: ObservableObject {
     @Published var discoveredPeers: [LocalPeer] = []
 
@@ -157,14 +158,25 @@ final class KyyP2PManager: ObservableObject {
     private let serviceType = "_kyysosial._tcp"
     private let queue = DispatchQueue(label: "kyy.sosial.p2p")
 
+    nonisolated private static func detectBrand(from name: String) -> DeviceBrand {
+        let lower = name.lowercased()
+        let isAndroid = lower.contains("android")
+            || lower.contains("galaxy")
+            || lower.contains("redmi")
+            || lower.contains("oppo")
+        return isAndroid ? .android : .ios
+    }
+
     func start(deviceName: String) {
         stop()
+        let serviceQueue = queue
         do {
             let l = try NWListener(using: .tcp)
             l.service = NWListener.Service(name: deviceName, type: serviceType)
-            l.stateUpdateHandler = { _ in }
-            l.newConnectionHandler = { conn in conn.start(queue: self.queue) }
-            l.start(queue: queue)
+            l.newConnectionHandler = { conn in
+                conn.start(queue: serviceQueue)
+            }
+            l.start(queue: serviceQueue)
             listener = l
         } catch {
             listener = nil
@@ -174,21 +186,19 @@ final class KyyP2PManager: ObservableObject {
         b.browseResultsChangedHandler = { [weak self] results, _ in
             let mapped: [LocalPeer] = results.compactMap { res in
                 guard case let .service(name, _, _, _) = res.endpoint else { return nil }
-                let lower = name.lowercased()
-                let brand: DeviceBrand = (lower.contains("android") || lower.contains("galaxy") || lower.contains("redmi") || lower.contains("oppo")) ? .android : .ios
                 return LocalPeer(
                     id: "srv_\(name)",
                     name: name,
-                    brand: brand,
+                    brand: Self.detectBrand(from: name),
                     ipAddress: "LAN Bonjour",
                     isOnline: true
                 )
             }
-            DispatchQueue.main.async {
+            Task { @MainActor [weak self] in
                 self?.discoveredPeers = mapped
             }
         }
-        b.start(queue: queue)
+        b.start(queue: serviceQueue)
         browser = b
     }
 
