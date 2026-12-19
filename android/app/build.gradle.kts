@@ -43,8 +43,6 @@ android {
         abortOnError = false
         checkReleaseBuilds = false
         warningsAsErrors = false
-        htmlReport = true
-        xmlReport = true
     }
 }
 
