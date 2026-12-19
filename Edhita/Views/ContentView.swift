@@ -16,11 +16,10 @@ struct RootContainerView: View {
                     .transition(.opacity)
             }
         }
-        .onAppear {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
-                withAnimation(.easeInOut(duration: 0.35)) {
-                    showSplash = false
-                }
+        .task {
+            try? await Task.sleep(nanoseconds: 1_600_000_000)
+            withAnimation(.easeInOut(duration: 0.35)) {
+                showSplash = false
             }
         }
     }
@@ -55,7 +54,7 @@ private struct KyyMainView: View {
     @StateObject private var p2p = KyyP2PManager()
 
     @State private var selectedTab: KyyTab = .home
-    @State private var deviceName: String = UserDefaults.standard.string(forKey: "kyy_device_name") ?? UIDevice.current.name
+    @State private var deviceName: String = UserDefaults.standard.string(forKey: "kyy_device_name") ?? "iPhone KYY"
     @State private var profileImageData: Data? = KyyStorage.loadProfileImage()
     @State private var profileSavedNotice = ""
 
@@ -120,6 +119,9 @@ private struct KyyMainView: View {
             bottomNavBar
         }
         .onAppear {
+            if UserDefaults.standard.string(forKey: "kyy_device_name") == nil {
+                deviceName = UIDevice.current.name
+            }
             p2p.start(deviceName: deviceName)
             KyyNotificationManager.shared.onOpenTab = { tab in
                 selectedTab = tab
