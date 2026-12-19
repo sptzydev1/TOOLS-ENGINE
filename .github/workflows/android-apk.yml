@@ -38,12 +38,54 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Build Debug & Release APK
+      - name: Build signed APKs
         working-directory: android
-        run: gradle assembleDebug assembleRelease --no-daemon
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ] && \
+             [ -n "${ANDROID_KEYSTORE_PASSWORD:-}" ] && \
+             [ -n "${ANDROID_KEY_ALIAS:-}" ] && \
+             [ -n "${ANDROID_KEY_PASSWORD:-}" ]; then
+            KEYSTORE_FILE="$RUNNER_TEMP/kyy-sosial-release.jks"
+            trap 'rm -f "$KEYSTORE_FILE"' EXIT
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+            test -s "$KEYSTORE_FILE"
+            export ANDROID_KEYSTORE_PATH="$KEYSTORE_FILE"
+            ./gradlew assembleDebug assembleRelease --no-daemon
+          else
+            echo "::warning::Release signing secrets are not configured; building the signed debug APK only."
+            ./gradlew assembleDebug --no-daemon
+          fi
+
+      - name: Verify APK signatures
+        run: |
+          set -euo pipefail
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          DEBUG_APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$DEBUG_APK"
+          "$APKSIGNER" verify --verbose "$DEBUG_APK"
+
+          RELEASE_APK="android/app/build/outputs/apk/release/app-release.apk"
+          if [ -f "$RELEASE_APK" ]; then
+            "$APKSIGNER" verify --verbose "$RELEASE_APK"
+            echo "Release APK: signed and verified." >> "$GITHUB_STEP_SUMMARY"
+          else
+            {
+              echo "Release APK was not created because signing secrets are not configured."
+              echo "Set repository Actions secrets: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD."
+              echo "The debug APK is signed with Android's debug key and is for testing only."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Upload APK Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: kyy-sosial-android-apk
           path: android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
