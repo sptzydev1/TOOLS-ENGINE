@@ -1,38 +1,24 @@
-Edhita
-======
+TOOLS-ENGINE / KYY SOSIAL
+=========================
 
-Fully open source text editor for iOS written in SwiftUI.  
-https://edhita.bornneet.com/
+Berbagi file dan obrolan lokal antara iOS dan Android tanpa koneksi internet.
 
-![](https://edhita.bornneet.com/assets/screenshot.png)
+## Koneksi iOS dan Android
 
-## What does Edhita mean?
+- Sambungkan kedua perangkat ke Wi-Fi atau hotspot yang sama.
+- Aplikasi menemukan perangkat secara otomatis melalui Bonjour/NSD.
+- Pesan dan file dikirim langsung melalui jaringan lokal; ukuran file maksimum 100 MB.
+- File yang diterima di iOS tersimpan di `KYY-SOSIAL/RECEIVED_FILES` dalam Files.
+- File yang diterima di Android tersimpan di `Android/data/com.kyysosial.app/files/KYY-SOSIAL/RECEIVED_FILES`.
+- Port TCP lokal `45454` harus dapat diakses antarperangkat.
 
-`Edhita (Japanese Romaji)` == `エディタ (Japanese Katakana)` == `Editor (English)`
+## Pengembangan
 
-## Looking for the Android version?
-
-If you're curious about the Android counterpart, developed using Kotlin, check out [DotText](https://github.com/tnantoka/DotText).
-
-## Development
-
+Untuk iOS, buka `Edhita.xcodeproj` dengan Xcode. Untuk Android:
 ```
-$ cp Constants.swift Edhita/Models/
-$ open Edhita.xcodeproj
+$ cd android
+$ bash gradlew assembleDebug
 ```
-
-The Swift Package Manager is used for dependencies.
-
-## SwiftUI
-
-Edhita is currently built with SwiftUI.  
-Previous versions were built with Swift (UIKIt) or Objective-C.
-
-Year | Version | Technology | Branch
---- | --- | --- | ---
-2022 | 3.x.x | SwiftUI | [master](https://github.com/tnantoka/edhita/tree/master)
-2014 | 2.x.x | Swift (UIKit) | [uikit](https://github.com/tnantoka/edhita/tree/uikit)
-2010 | 1.x.x | Objective-C | [Objective-C](https://github.com/tnantoka/edhita/tree/Objective-C)
 
 ## Mojicon
 
