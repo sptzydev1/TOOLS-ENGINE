@@ -15,22 +15,50 @@ workflows:
               GRADLE_VERSION="8.9"
               DIST_DIR="/tmp/gradle-dist"
               ZIP_PATH="/tmp/gradle-${GRADLE_VERSION}-bin.zip"
+              SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/opt/android-sdk-linux}}"
+
+              export ANDROID_HOME="$SDK_ROOT"
+              export ANDROID_SDK_ROOT="$SDK_ROOT"
 
               if [ ! -x "$DIST_DIR/gradle-${GRADLE_VERSION}/bin/gradle" ]; then
                 mkdir -p "$DIST_DIR"
-                curl -fsSL "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip" -o "$ZIP_PATH"
+                rm -f "$ZIP_PATH"
+                curl -fsSL --retry 3 --retry-delay 2 \
+                  "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip" \
+                  -o "$ZIP_PATH"
+                unzip -t "$ZIP_PATH" >/dev/null
                 unzip -qo "$ZIP_PATH" -d "$DIST_DIR"
                 chmod +x "$DIST_DIR/gradle-${GRADLE_VERSION}/bin/gradle"
               fi
 
-              yes | sdkmanager --licenses >/dev/null 2>&1 || true
+              SDKMANAGER=""
+              for candidate in \
+                "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
+                "$SDK_ROOT/cmdline-tools/bin/sdkmanager" \
+                "$(command -v sdkmanager 2>/dev/null || true)"; do
+                if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+                  SDKMANAGER="$candidate"
+                  break
+                fi
+              done
 
-              "$DIST_DIR/gradle-${GRADLE_VERSION}/bin/gradle" \
+              if [ -n "$SDKMANAGER" ]; then
+                yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
+              fi
+
+              GRADLE_BIN="$DIST_DIR/gradle-${GRADLE_VERSION}/bin/gradle"
+              "$GRADLE_BIN" \
                 -p android \
                 assembleDebug \
                 --no-daemon \
                 --stacktrace
 
               mkdir -p "$BITRISE_DEPLOY_DIR"
-              find android/app/build/outputs/apk -type f -name "*.apk" -exec cp -v {} "$BITRISE_DEPLOY_DIR/" \;
+              APK_COUNT=0
+              while IFS= read -r -d '' apk; do
+                cp -v "$apk" "$BITRISE_DEPLOY_DIR/"
+                APK_COUNT=$((APK_COUNT + 1))
+              done < <(find android/app/build/outputs/apk -type f -name "*.apk" -print0)
+
+              test "$APK_COUNT" -gt 0
       - deploy-to-bitrise-io@2: {}
