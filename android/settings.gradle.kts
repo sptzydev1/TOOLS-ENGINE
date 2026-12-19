@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "KyySosialAndroid"
+rootProject.name = "TOOLS-ENGINE-Android"
 include(":app")
