@@ -1,0 +1,22 @@
+#!/usr/bin/env sh
+set -eu
+
+APP_BASE_NAME="${0##*/}"
+APP_HOME="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)"
+CLASSPATH="$APP_HOME/gradle/wrapper/gradle-wrapper.jar"
+
+if command -v java >/dev/null 2>&1; then
+    JAVACMD="java"
+elif [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/java" ]; then
+    JAVACMD="$JAVA_HOME/bin/java"
+else
+    echo "ERROR: JAVA_HOME is not set and java was not found in PATH." >&2
+    exit 1
+fi
+
+exec "$JAVACMD" \
+    -Xmx2048m \
+    -Dfile.encoding=UTF-8 \
+    -Dorg.gradle.appname="$APP_BASE_NAME" \
+    -classpath "$CLASSPATH" \
+    org.gradle.wrapper.GradleWrapperMain "$@"
