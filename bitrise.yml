@@ -1,10 +1,9 @@
-format_version: "11"
-default_step_lib_source: https://github.com/bitrise-io/bitrise-steplib.git
-
-workflows:
-  build_apk:
+  run_tests:
     steps:
+      - activate-ssh-key@4:
+          run_if: '{{getenv "SSH_RSA_PRIVATE_KEY" | ne ""}}'
       - git-clone@8: {}
+      - cache-pull@2: {}
       - script@1:
           title: Bootstrap Gradle 8.9 Wrapper JAR
           inputs:
@@ -35,17 +34,9 @@ workflows:
       - install-missing-android-tools@3:
           inputs:
             gradlew_path: ./android/gradlew
-      - gradle-runner@2:
+      - android-unit-test@1:
           inputs:
-            gradle_task: assembleDebug assembleRelease
-            gradlew_path: ./android/gradlew
-            gradlefiles_path: android/build.gradle.kts
-      - script@1:
-          title: Collect APK artifacts
-          inputs:
-            content: |
-              #!/usr/bin/env bash
-              set -euo pipefail
-              mkdir -p "$BITRISE_DEPLOY_DIR"
-              find android/app/build/outputs/apk -type f -name "*.apk" -exec cp -v {} "$BITRISE_DEPLOY_DIR/" \;
+            project_location: android
+            module: app
+      - cache-push@2: {}
       - deploy-to-bitrise-io@2: {}
