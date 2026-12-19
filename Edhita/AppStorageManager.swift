@@ -1,14 +1,13 @@
 import Foundation
 
 enum AppStorageManager {
-    // Nama folder utama yang akan muncul di dalam Documents / File iPhone
-    static let appFolderName = "TOOL ENGINE"
+    static let appFolderName = "IKYY ENGINE"
 
     static func appRootFolderURL() throws -> URL {
         let fm = FileManager.default
         guard let docsURL = fm.urls(for: .documentDirectory, in: .userDomainMask).first else {
             throw NSError(
-                domain: "AppStorageManager",
+                domain: "IKYYStorageManager",
                 code: 1,
                 userInfo: [NSLocalizedDescriptionKey: "Direktori Documents tidak ditemukan"]
             )
