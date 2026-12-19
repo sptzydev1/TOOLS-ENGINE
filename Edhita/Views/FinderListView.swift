@@ -1,10 +1,3 @@
-//
-//  FinderListView.swift
-//  Edhita
-//
-//  Created by Tatsuya Tobioka on 2022/07/26.
-//
-
 import SwiftUI
 
 struct FinderListView: View {
@@ -23,8 +16,13 @@ struct FinderListView: View {
     @State private var isPresentedInfo = false
     @State private var isEditing = false
 
+    private var displayTitle: String {
+        let name = list.url.lastPathComponent
+        return name == "Documents" ? AppStorageManager.appFolderName : name
+    }
+
     var body: some View {
-        VStack {
+        VStack(spacing: 0) {
             List(selection: $selectedItem) {
                 ForEach(list.items, id: \.self) { item in
                     if item.isDirectory {
@@ -45,7 +43,7 @@ struct FinderListView: View {
             }
             .listStyle(.plain)
         }
-        .navigationTitle(list.url.lastPathComponent)
+        .navigationTitle(displayTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
@@ -58,9 +56,7 @@ struct FinderListView: View {
                         isPresentedEditDialog = false
                     },
                     label: {
-                        Image(
-                            systemName: isEditing
-                                ? "xmark" : "pencil")
+                        Image(systemName: isEditing ? "xmark" : "pencil")
                     }
                 )
             }
@@ -139,7 +135,14 @@ struct FinderListView: View {
         }
         .toolbar {
             ToolbarItem(placement: .bottomBar) {
-                Text(list.relativePath)
+                HStack(spacing: 6) {
+                    Text(list.relativePath)
+                    Text("•")
+                        .foregroundStyle(.secondary)
+                    Text("by ikyy")
+                        .foregroundStyle(.secondary)
+                }
+                .font(.caption)
             }
         }
         .sheet(isPresented: $isPresentedRenamePrompt) {
@@ -223,6 +226,7 @@ struct FinderListView: View {
             }
         }
         .onAppear {
+            _ = try? AppStorageManager.prepareFolders()
             list.refresh()
         }
         .environment(\.editMode, .constant(isEditing ? .active : .inactive))
