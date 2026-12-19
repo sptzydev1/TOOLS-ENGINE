@@ -57,10 +57,10 @@ jobs:
             printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
             test -s "$KEYSTORE_FILE"
             export ANDROID_KEYSTORE_PATH="$KEYSTORE_FILE"
-            ./gradlew assembleDebug assembleRelease --no-daemon
+            gradle assembleDebug assembleRelease --no-daemon
           else
             echo "::warning::Release signing secrets are not configured; building the signed debug APK only."
-            ./gradlew assembleDebug --no-daemon
+            gradle assembleDebug --no-daemon
           fi
 
       - name: Verify APK signatures
