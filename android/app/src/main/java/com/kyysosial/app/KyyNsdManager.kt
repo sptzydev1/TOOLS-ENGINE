@@ -25,7 +25,7 @@ class KyyNsdManager(context: Context) {
 
     private val appContext = context.applicationContext
     private val nsdManager = appContext.getSystemService(Context.NSD_SERVICE) as NsdManager
-    private val executor = Executors.newCachedThreadPool()
+    private val executor = Executors.newFixedThreadPool(4)
     private val peers = linkedMapOf<String, LocalPeer>()
     private var registrationListener: NsdManager.RegistrationListener? = null
     private var discoveryListener: NsdManager.DiscoveryListener? = null
@@ -147,7 +147,7 @@ class KyyNsdManager(context: Context) {
 
                 Socket().use { socket ->
                     socket.connect(InetSocketAddress(peer.ipAddress, peer.port), 10_000)
-                    socket.soTimeout = 30_000
+                    socket.soTimeout = 180_000
                     val output = DataOutputStream(socket.getOutputStream())
                     output.writeInt(header.size)
                     output.write(header)
@@ -195,6 +195,7 @@ class KyyNsdManager(context: Context) {
     private fun receiveMessage(socket: Socket) {
         socket.use { connection ->
             try {
+                connection.soTimeout = 180_000
                 val input = DataInputStream(connection.getInputStream())
                 val headerSize = input.readInt()
                 require(headerSize in 1..MAX_HEADER_BYTES) { "Header pesan tidak valid." }
