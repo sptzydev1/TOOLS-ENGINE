@@ -1,0 +1,51 @@
+format_version: "11"
+default_step_lib_source: https://github.com/bitrise-io/bitrise-steplib.git
+
+workflows:
+  build_apk:
+    steps:
+      - git-clone@8: {}
+      - script@1:
+          title: Bootstrap Gradle 8.9 Wrapper JAR
+          inputs:
+            content: |
+              #!/usr/bin/env bash
+              set -euo pipefail
+
+              GRADLE_VERSION="8.9"
+              WRAPPER_DIR="android/gradle/wrapper"
+              JAR_PATH="$WRAPPER_DIR/gradle-wrapper.jar"
+              ZIP_PATH="/tmp/gradle-${GRADLE_VERSION}-bin.zip"
+              DIST_DIR="/tmp/gradle-dist"
+
+              mkdir -p "$WRAPPER_DIR" "$DIST_DIR"
+
+              if [ ! -s "$JAR_PATH" ] || ! unzip -t "$JAR_PATH" >/dev/null 2>&1; then
+                rm -f "$JAR_PATH"
+                curl -fsSL "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip" -o "$ZIP_PATH"
+                unzip -qo "$ZIP_PATH" -d "$DIST_DIR"
+                GRADLE_BIN="$DIST_DIR/gradle-${GRADLE_VERSION}/bin/gradle"
+                chmod +x "$GRADLE_BIN"
+                "$GRADLE_BIN" -p android wrapper --gradle-version "$GRADLE_VERSION" --no-daemon
+              fi
+
+              chmod +x android/gradlew
+              unzip -l "$JAR_PATH" | grep -q "GradleWrapperMain"
+              ls -lh "$JAR_PATH"
+      - install-missing-android-tools@3:
+          inputs:
+            gradlew_path: ./android/gradlew
+      - gradle-runner@2:
+          inputs:
+            gradle_task: assembleDebug assembleRelease
+            gradlew_path: ./android/gradlew
+            gradlefiles_path: android/build.gradle.kts
+      - script@1:
+          title: Collect APK artifacts
+          inputs:
+            content: |
+              #!/usr/bin/env bash
+              set -euo pipefail
+              mkdir -p "$BITRISE_DEPLOY_DIR"
+              find android/app/build/outputs/apk -type f -name "*.apk" -exec cp -v {} "$BITRISE_DEPLOY_DIR/" \;
+      - deploy-to-bitrise-io@2: {}
