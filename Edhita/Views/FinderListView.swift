@@ -227,6 +227,7 @@ struct FinderListView: View {
         }
         .onAppear {
             _ = try? AppStorageManager.prepareFolders()
+            KyyStorage.prepareAll()
             list.refresh()
         }
         .environment(\.editMode, .constant(isEditing ? .active : .inactive))
