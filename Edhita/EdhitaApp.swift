@@ -1,28 +1,161 @@
 import SwiftUI
-import Foundation
+import UserNotifications
+
+final class KyyNotificationManager: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = KyyNotificationManager()
+
+    var onOpenTab: ((KyyTab) -> Void)?
+    var onReplyMessage: ((String, String) -> Void)?
+    var onCallAction: ((String, Bool) -> Void)?
+    var onCancelTransfer: ((String) -> Void)?
+
+    static let catMessage = "KYY_MESSAGE_CAT"
+    static let catCall = "KYY_CALL_CAT"
+    static let catTransfer = "KYY_TRANSFER_CAT"
+
+    static let actReply = "KYY_REPLY_ACTION"
+    static let actAcceptCall = "KYY_ACCEPT_CALL"
+    static let actRejectCall = "KYY_REJECT_CALL"
+    static let actCancelTransfer = "KYY_CANCEL_TRANSFER"
+
+    override private init() {
+        super.init()
+    }
+
+    func configure() {
+        let center = UNUserNotificationCenter.current()
+        center.delegate = self
+
+        let replyAction = UNTextInputNotificationAction(
+            identifier: Self.actReply,
+            title: "Balas",
+            options: [],
+            textInputButtonTitle: "Kirim",
+            textInputPlaceholder: "Tulis balasan..."
+        )
+        let messageCat = UNNotificationCategory(
+            identifier: Self.catMessage,
+            actions: [replyAction],
+            intentIdentifiers: []
+        )
+
+        let acceptCall = UNNotificationAction(
+            identifier: Self.actAcceptCall,
+            title: "Terima",
+            options: [.foreground]
+        )
+        let rejectCall = UNNotificationAction(
+            identifier: Self.actRejectCall,
+            title: "Tolak",
+            options: [.destructive]
+        )
+        let callCat = UNNotificationCategory(
+            identifier: Self.catCall,
+            actions: [acceptCall, rejectCall],
+            intentIdentifiers: []
+        )
+
+        let cancelAction = UNNotificationAction(
+            identifier: Self.actCancelTransfer,
+            title: "Batal Kirim",
+            options: [.destructive]
+        )
+        let transferCat = UNNotificationCategory(
+            identifier: Self.catTransfer,
+            actions: [cancelAction],
+            intentIdentifiers: []
+        )
+
+        center.setNotificationCategories([messageCat, callCat, transferCat])
+        center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+    }
+
+    func postMessageNotif(peerId: String, sender: String, text: String) {
+        let content = UNMutableNotificationContent()
+        content.title = sender
+        content.body = text
+        content.sound = .default
+        content.categoryIdentifier = Self.catMessage
+        content.userInfo = ["tab": KyyTab.chat.rawValue, "peerId": peerId]
+        let req = UNNotificationRequest(identifier: "msg_\(UUID().uuidString)", content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(req)
+    }
+
+    func postIncomingCallNotif(peerId: String, callerName: String) {
+        let content = UNMutableNotificationContent()
+        content.title = "Panggilan Masuk"
+        content.body = "\(callerName) memanggil kamu..."
+        content.sound = .default
+        content.categoryIdentifier = Self.catCall
+        content.userInfo = ["tab": KyyTab.chat.rawValue, "peerId": peerId]
+        let req = UNNotificationRequest(identifier: "call_\(peerId)", content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(req)
+    }
+
+    func postTransferProgressNotif(taskId: String, fileName: String, percent: Int, done: Bool = false) {
+        let content = UNMutableNotificationContent()
+        content.title = done ? "Pengiriman Selesai" : "Mengirim \(fileName)"
+        content.body = done ? "\(fileName) tersimpan di KYY-SOSIAL/RECEIVED_FILES" : "Progres: \(percent)%"
+        content.sound = done ? .default : nil
+        content.categoryIdentifier = done ? "" : Self.catTransfer
+        content.userInfo = ["tab": KyyTab.share.rawValue, "taskId": taskId]
+        let req = UNNotificationRequest(identifier: "transfer_\(taskId)", content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(req)
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        if #available(iOS 14.0, *) {
+            completionHandler([.banner, .sound, .list])
+        } else {
+            completionHandler([.alert, .sound])
+        }
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        let info = response.notification.request.content.userInfo
+        let peerId = (info["peerId"] as? String) ?? ""
+        let taskId = (info["taskId"] as? String) ?? ""
+
+        switch response.actionIdentifier {
+        case Self.actReply:
+            if let textResp = response as? UNTextInputNotificationResponse {
+                onReplyMessage?(peerId, textResp.userText)
+            }
+        case Self.actAcceptCall:
+            onCallAction?(peerId, true)
+            onOpenTab?(.chat)
+        case Self.actRejectCall:
+            onCallAction?(peerId, false)
+        case Self.actCancelTransfer:
+            onCancelTransfer?(taskId)
+        default:
+            if let rawTab = info["tab"] as? String, let tab = KyyTab(rawValue: rawTab) {
+                onOpenTab?(tab)
+            }
+        }
+        completionHandler()
+    }
+}
 
 @main
 struct EdhitaApp: App {
     init() {
-        ensureAppFoldersExist()
+        KyyStorage.prepareAll()
+        KyyNotificationManager.shared.configure()
     }
 
     var body: some Scene {
         WindowGroup {
             RootContainerView()
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(.light)
         }
-    }
-
-    private func ensureAppFoldersExist() {
-        let fm = FileManager.default
-        guard let docsURL = fm.urls(for: .documentDirectory, in: .userDomainMask).first else {
-            return
-        }
-        let appFolder = docsURL.appendingPathComponent("TOOLS-ENGINE", isDirectory: true)
-        let spoofFolder = appFolder.appendingPathComponent("SPOOF_AUDIO", isDirectory: true)
-
-        try? fm.createDirectory(at: appFolder, withIntermediateDirectories: true)
-        try? fm.createDirectory(at: spoofFolder, withIntermediateDirectories: true)
     }
 }
