@@ -1,0 +1,36 @@
+format_version: "11"
+default_step_lib_source: https://github.com/bitrise-io/bitrise-steplib.git
+
+workflows:
+  build_apk:
+    steps:
+      - git-clone@8: {}
+      - script@1:
+          title: Build Android APK with Gradle 8.9
+          inputs:
+            content: |
+              #!/usr/bin/env bash
+              set -euo pipefail
+
+              GRADLE_VERSION="8.9"
+              DIST_DIR="/tmp/gradle-dist"
+              ZIP_PATH="/tmp/gradle-${GRADLE_VERSION}-bin.zip"
+
+              if [ ! -x "$DIST_DIR/gradle-${GRADLE_VERSION}/bin/gradle" ]; then
+                mkdir -p "$DIST_DIR"
+                curl -fsSL "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip" -o "$ZIP_PATH"
+                unzip -qo "$ZIP_PATH" -d "$DIST_DIR"
+                chmod +x "$DIST_DIR/gradle-${GRADLE_VERSION}/bin/gradle"
+              fi
+
+              yes | sdkmanager --licenses >/dev/null 2>&1 || true
+
+              "$DIST_DIR/gradle-${GRADLE_VERSION}/bin/gradle" \
+                -p android \
+                assembleDebug \
+                --no-daemon \
+                --stacktrace
+
+              mkdir -p "$BITRISE_DEPLOY_DIR"
+              find android/app/build/outputs/apk -type f -name "*.apk" -exec cp -v {} "$BITRISE_DEPLOY_DIR/" \;
+      - deploy-to-bitrise-io@2: {}
