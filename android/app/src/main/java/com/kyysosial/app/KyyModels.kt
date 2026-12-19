@@ -18,5 +18,17 @@ data class LocalPeer(
     val name: String,
     val brand: DeviceBrand,
     val ipAddress: String,
+    val port: Int,
     val isOnline: Boolean
+)
+
+data class KyyWireMessage(
+    val id: String,
+    val sender: String,
+    val type: String,
+    val text: String,
+    val fileName: String? = null,
+    val fileSize: Long = 0,
+    val replyPreview: String? = null,
+    val timestampMillis: Long = System.currentTimeMillis()
 )

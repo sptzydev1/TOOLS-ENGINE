@@ -57,17 +57,13 @@ private struct KyyMainView: View {
     @State private var deviceName: String = UserDefaults.standard.string(forKey: "kyy_device_name") ?? "iPhone KYY"
     @State private var profileImageData: Data? = KyyStorage.loadProfileImage()
     @State private var profileSavedNotice = ""
+    @State private var networkError: String?
 
-    @State private var fallbackPeers: [LocalPeer] = [
-        LocalPeer(id: "peer_ios_1", name: "iPhone Lokal", brand: .ios, ipAddress: "192.168.1.12", isOnline: true),
-        LocalPeer(id: "peer_and_1", name: "Android Lokal", brand: .android, ipAddress: "192.168.1.18", isOnline: true)
-    ]
-    @State private var activePeerId: String = "peer_and_1"
+    @State private var activePeerId = ""
 
     @State private var messages: [ChatMessage] = KyyStorage.loadJSON([ChatMessage].self, file: "messages.json", fallback: [])
     @State private var callHistory: [CallRecord] = KyyStorage.loadJSON([CallRecord].self, file: "calls.json", fallback: [])
     @State private var transfers: [TransferTask] = []
-    @State private var transferTasks: [String: Task<Void, Never>] = [:]
 
     @State private var draftMessage = ""
     @State private var replyingTo: ChatMessage? = nil
@@ -84,11 +80,11 @@ private struct KyyMainView: View {
     @State private var currentVoiceURL: URL?
 
     private var peers: [LocalPeer] {
-        p2p.discoveredPeers.isEmpty ? fallbackPeers : p2p.discoveredPeers
+        p2p.discoveredPeers
     }
 
-    private var activePeer: LocalPeer {
-        peers.first(where: { $0.id == activePeerId }) ?? peers[0]
+    private var activePeer: LocalPeer? {
+        peers.first(where: { $0.id == activePeerId }) ?? peers.first
     }
 
     var body: some View {
@@ -96,6 +92,21 @@ private struct KyyMainView: View {
             topHeaderBar
 
             Divider().background(KyyTheme.border)
+
+            if let networkError {
+                HStack {
+                    Text(networkError)
+                        .font(.caption)
+                        .foregroundColor(KyyTheme.danger)
+                    Spacer()
+                    Button("Tutup") { self.networkError = nil }
+                        .font(.caption.bold())
+                        .foregroundColor(KyyTheme.danger)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(KyyTheme.surface)
+            }
 
             Group {
                 switch selectedTab {
@@ -122,6 +133,35 @@ private struct KyyMainView: View {
             if UserDefaults.standard.string(forKey: "kyy_device_name") == nil {
                 deviceName = UIDevice.current.name
             }
+            p2p.onMessageReceived = { packet, fileURL in
+                let peer = p2p.discoveredPeers.first(where: { $0.name == packet.sender })
+                let message = ChatMessage(
+                    id: UUID(uuidString: packet.id) ?? UUID(),
+                    peerId: peer?.id ?? packet.sender,
+                    senderName: packet.sender,
+                    isMe: false,
+                    kind: packet.fileName == nil ? .text : .media,
+                    text: packet.text,
+                    filePath: fileURL?.path,
+                    durationSec: nil,
+                    replyToId: nil,
+                    replyPreview: packet.replyPreview,
+                    timestamp: Date(timeIntervalSince1970: Double(packet.timestampMillis) / 1000)
+                )
+                messages.append(message)
+                KyyStorage.saveJSON(messages, file: "messages.json")
+                if activePeerId.isEmpty, let peer {
+                    activePeerId = peer.id
+                }
+                KyyNotificationManager.shared.postMessageNotif(
+                    peerId: message.peerId,
+                    sender: packet.sender,
+                    text: packet.fileName.map { "File diterima: \($0)" } ?? packet.text
+                )
+            }
+            p2p.onError = { message in
+                Task { @MainActor in networkError = message }
+            }
             p2p.start(deviceName: deviceName)
             KyyNotificationManager.shared.onOpenTab = { tab in
                 selectedTab = tab
@@ -131,9 +171,6 @@ private struct KyyMainView: View {
             }
             KyyNotificationManager.shared.onCallAction = { peerId, accepted in
                 handleCallResponse(peerId: peerId, accepted: accepted)
-            }
-            KyyNotificationManager.shared.onCancelTransfer = { taskId in
-                cancelTransfer(taskId: taskId)
             }
             KyyNotificationManager.shared.flushPendingTab()
         }
@@ -148,11 +185,25 @@ private struct KyyMainView: View {
             if case .success(let urls) = result {
                 for url in urls {
                     let scoped = url.startAccessingSecurityScopedResource()
-                    let dest = KyyStorage.subfolder("RECEIVED_FILES").appendingPathComponent(url.lastPathComponent)
-                    try? FileManager.default.removeItem(at: dest)
-                    try? FileManager.default.copyItem(at: url, to: dest)
-                    if scoped { url.stopAccessingSecurityScopedResource() }
-                    startTransferLoop(fileName: url.lastPathComponent, peerName: activePeer.name)
+                    let dest = KyyStorage.subfolder("MEDIA").appendingPathComponent(
+                        "\(UUID().uuidString)-\(url.lastPathComponent)"
+                    )
+                    do {
+                        if FileManager.default.fileExists(atPath: dest.path) {
+                            try FileManager.default.removeItem(at: dest)
+                        }
+                        try FileManager.default.copyItem(at: url, to: dest)
+                        if scoped { url.stopAccessingSecurityScopedResource() }
+                    } catch {
+                        if scoped { url.stopAccessingSecurityScopedResource() }
+                        networkError = "File tidak dapat disiapkan: \(error.localizedDescription)"
+                        continue
+                    }
+                    guard let peer = activePeer else {
+                        networkError = "Tidak ada perangkat yang terhubung di jaringan lokal."
+                        continue
+                    }
+                    startTransfer(fileURL: dest, fileName: url.lastPathComponent, peer: peer)
                 }
             }
         }
@@ -178,10 +229,18 @@ private struct KyyMainView: View {
             if case .success(let urls) = result, let first = urls.first {
                 let scoped = first.startAccessingSecurityScopedResource()
                 defer { if scoped { first.stopAccessingSecurityScopedResource() } }
-                let dest = KyyStorage.subfolder("MEDIA").appendingPathComponent(first.lastPathComponent)
-                try? FileManager.default.removeItem(at: dest)
-                try? FileManager.default.copyItem(at: first, to: dest)
-                sendMessage(peerId: activePeer.id, kind: .media, text: first.lastPathComponent, filePath: dest.path, duration: nil)
+                let dest = KyyStorage.subfolder("MEDIA").appendingPathComponent(
+                    "\(UUID().uuidString)-\(first.lastPathComponent)"
+                )
+                do {
+                    if FileManager.default.fileExists(atPath: dest.path) {
+                        try FileManager.default.removeItem(at: dest)
+                    }
+                    try FileManager.default.copyItem(at: first, to: dest)
+                    sendMessage(peerId: activePeer?.id ?? "", kind: .media, text: first.lastPathComponent, filePath: dest.path, duration: nil)
+                } catch {
+                    networkError = "Media tidak dapat disiapkan: \(error.localizedDescription)"
+                }
             }
         }
         .alert("Panggilan Masuk", isPresented: Binding(get: { incomingCallPeer != nil }, set: { if !$0 { incomingCallPeer = nil } })) {
@@ -327,6 +386,14 @@ private struct KyyMainView: View {
                                 .background(KyyTheme.ink)
                                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         }
+                        .disabled(activePeer == nil)
+                    }
+
+                    if peers.isEmpty {
+                        Text("Belum ada perangkat di jaringan lokal. Pastikan iPhone dan Android memakai Wi-Fi atau hotspot yang sama.")
+                            .font(.caption)
+                            .foregroundColor(KyyTheme.muted)
+                            .padding(.vertical, 8)
                     }
 
                     ForEach(peers) { peer in
@@ -338,7 +405,7 @@ private struct KyyMainView: View {
                                     .font(.title3)
                                     .foregroundColor(.white)
                                     .frame(width: 40, height: 40)
-                                    .background(activePeerId == peer.id ? KyyTheme.ink : KyyTheme.muted)
+                                    .background(activePeer?.id == peer.id ? KyyTheme.ink : KyyTheme.muted)
                                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(peer.name)
@@ -349,7 +416,7 @@ private struct KyyMainView: View {
                                         .foregroundColor(KyyTheme.muted)
                                 }
                                 Spacer()
-                                if activePeerId == peer.id {
+                                if activePeer?.id == peer.id {
                                     Image(systemName: "checkmark.circle.fill")
                                         .foregroundColor(KyyTheme.ink)
                                 }
@@ -374,20 +441,12 @@ private struct KyyMainView: View {
                                         .foregroundColor(KyyTheme.ink)
                                         .lineLimit(1)
                                     Spacer()
-                                    if !task.isCompleted && !task.isCancelled {
-                                        Button("Batal") {
-                                            cancelTransfer(taskId: task.id)
-                                        }
+                                    Text(task.isCompleted ? "Selesai" : "Mengirim...")
                                         .font(.caption2.bold())
-                                        .foregroundColor(KyyTheme.danger)
-                                    } else {
-                                        Text(task.isCancelled ? "Dibatalkan" : "Selesai")
-                                            .font(.caption2.bold())
-                                            .foregroundColor(task.isCancelled ? KyyTheme.danger : KyyTheme.success)
-                                    }
+                                        .foregroundColor(task.isCompleted ? KyyTheme.success : KyyTheme.muted)
                                 }
                                 ProgressView(value: task.progress)
-                                    .tint(task.isCancelled ? KyyTheme.danger : KyyTheme.ink)
+                                    .tint(KyyTheme.ink)
                             }
                             .padding(.vertical, 4)
                         }
@@ -474,10 +533,10 @@ private struct KyyMainView: View {
         VStack(spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(activePeer.name)
+                    Text(activePeer?.name ?? "Perangkat belum terhubung")
                         .font(.subheadline.bold())
                         .foregroundColor(KyyTheme.ink)
-                    Text(activeCallPeer != nil ? "Sedang dalam panggilan..." : "Terhubung di jaringan lokal")
+                    Text(activeCallPeer != nil ? "Sedang dalam panggilan..." : (activePeer == nil ? "Menunggu perangkat di jaringan lokal" : "Terhubung di jaringan lokal"))
                         .font(.caption2)
                         .foregroundColor(activeCallPeer != nil ? KyyTheme.success : KyyTheme.muted)
                 }
@@ -491,6 +550,7 @@ private struct KyyMainView: View {
                         .background(KyyTheme.ink)
                         .clipShape(Circle())
                 }
+                .disabled(activePeer == nil)
                 Button {
                     simulateIncomingCall()
                 } label: {
@@ -500,6 +560,7 @@ private struct KyyMainView: View {
                         .background(KyyTheme.surface)
                         .clipShape(Circle())
                 }
+                .disabled(activePeer == nil)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
@@ -582,12 +643,14 @@ private struct KyyMainView: View {
                         .background(KyyTheme.surface)
                         .clipShape(Circle())
                 }
+                .disabled(activePeer == nil)
 
                 TextField("Tulis pesan...", text: $draftMessage)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 10)
                     .background(KyyTheme.surface)
                     .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .disabled(activePeer == nil)
 
                 if draftMessage.trimmingCharacters(in: .whitespaces).isEmpty {
                     Button {
@@ -599,9 +662,10 @@ private struct KyyMainView: View {
                             .background(isRecording ? KyyTheme.danger : KyyTheme.ink)
                             .clipShape(Circle())
                     }
+                    .disabled(activePeer == nil)
                 } else {
                     Button {
-                        sendMessage(peerId: activePeer.id, kind: .text, text: draftMessage, filePath: nil, duration: nil)
+                        sendMessage(peerId: activePeer?.id ?? "", kind: .text, text: draftMessage, filePath: nil, duration: nil)
                         draftMessage = ""
                     } label: {
                         Image(systemName: "paperplane.fill")
@@ -610,6 +674,7 @@ private struct KyyMainView: View {
                             .background(KyyTheme.ink)
                             .clipShape(Circle())
                     }
+                    .disabled(activePeer == nil)
                 }
             }
             .padding(12)
@@ -706,69 +771,103 @@ private struct KyyMainView: View {
     }
 
     private func sendMessage(peerId: String, kind: MessageKind, text: String, filePath: String?, duration: Double?) {
-        let targetPeerId = peerId.isEmpty ? activePeer.id : peerId
-        let msg = ChatMessage(
-            id: UUID(),
-            peerId: targetPeerId,
-            senderName: deviceName,
-            isMe: true,
-            kind: kind,
+        guard let peer = peers.first(where: { $0.id == peerId }) ?? activePeer else {
+            networkError = "Tidak ada perangkat yang terhubung di jaringan lokal."
+            return
+        }
+        let id = UUID()
+        let timestamp = Date()
+        let fileURL = filePath.map { URL(fileURLWithPath: $0) }
+        let packet = KyyWireMessage(
+            id: id.uuidString,
+            sender: deviceName,
+            type: fileURL == nil ? "text" : "file",
             text: text,
-            filePath: filePath,
-            durationSec: duration,
-            replyToId: replyingTo?.id,
+            fileName: nil,
+            fileSize: 0,
             replyPreview: replyingTo?.text,
-            timestamp: Date()
+            timestampMillis: Int64(timestamp.timeIntervalSince1970 * 1000)
         )
-        messages.append(msg)
-        replyingTo = nil
-        KyyStorage.saveJSON(messages, file: "messages.json")
-        KyyNotificationManager.shared.postMessageNotif(peerId: targetPeerId, sender: deviceName, text: text)
-    }
 
-    private func startTransferLoop(fileName: String, peerName: String) {
-        let taskId = UUID().uuidString
-        transfers.append(TransferTask(id: taskId, fileName: fileName, peerName: peerName, isUpload: true, progress: 0.0, isCancelled: false, isCompleted: false))
-
-        let handle = Task {
-            for step in 1...5 {
-                try? await Task.sleep(nanoseconds: 600_000_000)
-                if Task.isCancelled { return }
-                guard let idx = transfers.firstIndex(where: { $0.id == taskId }), !transfers[idx].isCancelled else { return }
-                let pct = Double(step) / 5.0
-                transfers[idx].progress = pct
-                KyyNotificationManager.shared.postTransferProgressNotif(taskId: taskId, fileName: fileName, percent: Int(pct * 100), done: step == 5)
-                if step == 5 {
-                    transfers[idx].isCompleted = true
+        let attachmentName = kind == .media ? text : nil
+        p2p.send(packet, fileURL: fileURL, fileName: attachmentName, to: peer.id) { result in
+            Task { @MainActor in
+                switch result {
+                case .success:
+                    let message = ChatMessage(
+                        id: id,
+                        peerId: peer.id,
+                        senderName: deviceName,
+                        isMe: true,
+                        kind: kind,
+                        text: text,
+                        filePath: filePath,
+                        durationSec: duration,
+                        replyToId: replyingTo?.id,
+                        replyPreview: replyingTo?.text,
+                        timestamp: timestamp
+                    )
+                    messages.append(message)
+                    replyingTo = nil
+                    KyyStorage.saveJSON(messages, file: "messages.json")
+                    KyyNotificationManager.shared.postMessageNotif(peerId: peer.id, sender: deviceName, text: text)
+                case .failure(let error):
+                    networkError = error.localizedDescription
                 }
             }
-            transferTasks.removeValue(forKey: taskId)
         }
-        transferTasks[taskId] = handle
     }
 
-    private func cancelTransfer(taskId: String) {
-        transferTasks[taskId]?.cancel()
-        transferTasks.removeValue(forKey: taskId)
-        if let idx = transfers.firstIndex(where: { $0.id == taskId }) {
-            transfers[idx].isCancelled = true
+    private func startTransfer(fileURL: URL, fileName: String, peer: LocalPeer) {
+        let taskId = UUID().uuidString
+        transfers.append(TransferTask(id: taskId, fileName: fileName, peerName: peer.name, isUpload: true, progress: 0, isCancelled: false, isCompleted: false))
+        let packet = KyyWireMessage(
+            id: taskId,
+            sender: deviceName,
+            type: "file",
+            text: fileName,
+            fileName: nil,
+            fileSize: 0,
+            replyPreview: nil,
+            timestampMillis: Int64(Date().timeIntervalSince1970 * 1000)
+        )
+        p2p.send(packet, fileURL: fileURL, fileName: fileName, to: peer.id) { result in
+            Task { @MainActor in
+                guard let index = transfers.firstIndex(where: { $0.id == taskId }) else { return }
+                switch result {
+                case .success:
+                    transfers[index].progress = 1
+                    transfers[index].isCompleted = true
+                    KyyNotificationManager.shared.postTransferProgressNotif(
+                        taskId: taskId,
+                        fileName: fileName,
+                        percent: 100,
+                        done: true
+                    )
+                case .failure(let error):
+                    networkError = error.localizedDescription
+                    transfers.remove(at: index)
+                }
+            }
         }
     }
 
     private func startOutgoingCall() {
-        activeCallPeer = activePeer
-        let rec = CallRecord(id: UUID(), peerId: activePeer.id, peerName: activePeer.name, status: .outgoing, durationSec: 0, timestamp: Date())
+        guard let peer = activePeer else { return }
+        activeCallPeer = peer
+        let rec = CallRecord(id: UUID(), peerId: peer.id, peerName: peer.name, status: .outgoing, durationSec: 0, timestamp: Date())
         callHistory.insert(rec, at: 0)
         KyyStorage.saveJSON(callHistory, file: "calls.json")
     }
 
     private func simulateIncomingCall() {
-        incomingCallPeer = activePeer
-        KyyNotificationManager.shared.postIncomingCallNotif(peerId: activePeer.id, callerName: activePeer.name)
+        guard let peer = activePeer else { return }
+        incomingCallPeer = peer
+        KyyNotificationManager.shared.postIncomingCallNotif(peerId: peer.id, callerName: peer.name)
     }
 
     private func handleCallResponse(peerId: String, accepted: Bool) {
-        let peer = peers.first(where: { $0.id == peerId }) ?? activePeer
+        guard let peer = peers.first(where: { $0.id == peerId }) ?? activePeer else { return }
         incomingCallPeer = nil
         activeCallPeer = accepted ? peer : nil
         let rec = CallRecord(id: UUID(), peerId: peer.id, peerName: peer.name, status: accepted ? .accepted : .rejected, durationSec: accepted ? 12 : 0, timestamp: Date())
@@ -780,8 +879,8 @@ private struct KyyMainView: View {
         if isRecording {
             audioRecorder?.stop()
             isRecording = false
-            if let url = currentVoiceURL {
-                sendMessage(peerId: activePeer.id, kind: .voice, text: "Voice Note", filePath: url.path, duration: 5)
+            if let url = currentVoiceURL, let peer = activePeer {
+                sendMessage(peerId: peer.id, kind: .voice, text: "Voice Note", filePath: url.path, duration: 5)
             }
         } else {
             let url = KyyStorage.subfolder("VOICE_NOTES").appendingPathComponent("vn_\(Int(Date().timeIntervalSince1970)).m4a")

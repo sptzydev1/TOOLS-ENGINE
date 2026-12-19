@@ -9,7 +9,7 @@
         android:usesPermissionFlags="neverForLocation" />
 
     <application
-        android:label="TOOLS-ENGINE"
+        android:label="KYY SOSIAL"
         android:usesCleartextTraffic="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
