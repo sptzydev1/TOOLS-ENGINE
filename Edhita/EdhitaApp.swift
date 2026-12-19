@@ -9,6 +9,8 @@ final class KyyNotificationManager: NSObject, UNUserNotificationCenterDelegate {
     var onCallAction: ((String, Bool) -> Void)?
     var onCancelTransfer: ((String) -> Void)?
 
+    private var pendingTab: KyyTab?
+
     static let catMessage = "KYY_MESSAGE_CAT"
     static let catCall = "KYY_CALL_CAT"
     static let catTransfer = "KYY_TRANSFER_CAT"
@@ -68,6 +70,13 @@ final class KyyNotificationManager: NSObject, UNUserNotificationCenterDelegate {
 
         center.setNotificationCategories([messageCat, callCat, transferCat])
         center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+    }
+
+    func flushPendingTab() {
+        if let tab = pendingTab {
+            pendingTab = nil
+            onOpenTab?(tab)
+        }
     }
 
     func postMessageNotif(peerId: String, sender: String, text: String) {
@@ -131,17 +140,27 @@ final class KyyNotificationManager: NSObject, UNUserNotificationCenterDelegate {
             }
         case Self.actAcceptCall:
             onCallAction?(peerId, true)
-            onOpenTab?(.chat)
+            routeToTab(.chat)
         case Self.actRejectCall:
             onCallAction?(peerId, false)
         case Self.actCancelTransfer:
             onCancelTransfer?(taskId)
         default:
             if let rawTab = info["tab"] as? String, let tab = KyyTab(rawValue: rawTab) {
-                onOpenTab?(tab)
+                routeToTab(tab)
             }
         }
         completionHandler()
+    }
+
+    private func routeToTab(_ tab: KyyTab) {
+        DispatchQueue.main.async {
+            if let handler = self.onOpenTab {
+                handler(tab)
+            } else {
+                self.pendingTab = tab
+            }
+        }
     }
 }
 
