@@ -3,20 +3,28 @@ set -eu
 
 APP_BASE_NAME="${0##*/}"
 APP_HOME="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)"
-CLASSPATH="$APP_HOME/gradle/wrapper/gradle-wrapper.jar"
+JAR_PATH="$APP_HOME/gradle/wrapper/gradle-wrapper.jar"
 
 if command -v java >/dev/null 2>&1; then
     JAVACMD="java"
 elif [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/java" ]; then
     JAVACMD="$JAVA_HOME/bin/java"
 else
-    echo "ERROR: JAVA_HOME is not set and java was not found in PATH." >&2
+    echo "ERROR: java not found" >&2
     exit 1
+fi
+
+if [ ! -s "$JAR_PATH" ]; then
+    GRADLE_VERSION="8.9"
+    mkdir -p "$APP_HOME/gradle/wrapper" /tmp/gradle-dist
+    curl -fsSL "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip" -o /tmp/gradle.zip
+    unzip -qo /tmp/gradle.zip -d /tmp/gradle-dist
+    /tmp/gradle-dist/gradle-${GRADLE_VERSION}/bin/gradle -p "$APP_HOME" wrapper --gradle-version "$GRADLE_VERSION" --no-daemon
 fi
 
 exec "$JAVACMD" \
     -Xmx2048m \
     -Dfile.encoding=UTF-8 \
     -Dorg.gradle.appname="$APP_BASE_NAME" \
-    -classpath "$CLASSPATH" \
+    -classpath "$JAR_PATH" \
     org.gradle.wrapper.GradleWrapperMain "$@"
