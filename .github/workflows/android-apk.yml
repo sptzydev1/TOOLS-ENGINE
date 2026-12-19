@@ -58,9 +58,17 @@ jobs:
             test -s "$KEYSTORE_FILE"
             export ANDROID_KEYSTORE_PATH="$KEYSTORE_FILE"
             gradle assembleDebug assembleRelease --no-daemon
+            echo "Release APK signed with configured release keystore." >> "$GITHUB_STEP_SUMMARY"
+          elif [ -z "${ANDROID_KEYSTORE_BASE64:-}" ] && \
+               [ -z "${ANDROID_KEYSTORE_PASSWORD:-}" ] && \
+               [ -z "${ANDROID_KEY_ALIAS:-}" ] && \
+               [ -z "${ANDROID_KEY_PASSWORD:-}" ]; then
+            echo "::warning::Release signing secrets are not configured; using the Android debug key for a test-only release APK."
+            gradle assembleDebug assembleRelease --no-daemon
+            echo "Release APK signed with Android's debug key; test installs only, not for Play Store distribution." >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "::warning::Release signing secrets are not configured; building the signed debug APK only."
-            gradle assembleDebug --no-daemon
+            echo "::error::Configure all four Android signing secrets, or remove all four to use the debug key for testing."
+            exit 1
           fi
 
       - name: Verify APK signatures
@@ -68,20 +76,11 @@ jobs:
           set -euo pipefail
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           DEBUG_APK="android/app/build/outputs/apk/debug/app-debug.apk"
-          test -f "$DEBUG_APK"
-          "$APKSIGNER" verify --verbose "$DEBUG_APK"
-
           RELEASE_APK="android/app/build/outputs/apk/release/app-release.apk"
-          if [ -f "$RELEASE_APK" ]; then
-            "$APKSIGNER" verify --verbose "$RELEASE_APK"
-            echo "Release APK: signed and verified." >> "$GITHUB_STEP_SUMMARY"
-          else
-            {
-              echo "Release APK was not created because signing secrets are not configured."
-              echo "Set repository Actions secrets: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD."
-              echo "The debug APK is signed with Android's debug key and is for testing only."
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
+          test -f "$DEBUG_APK"
+          test -f "$RELEASE_APK"
+          "$APKSIGNER" verify --verbose "$DEBUG_APK"
+          "$APKSIGNER" verify --verbose "$RELEASE_APK"
 
       - name: Upload APK Artifacts
         uses: actions/upload-artifact@v4
