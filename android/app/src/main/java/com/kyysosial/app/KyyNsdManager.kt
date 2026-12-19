@@ -31,6 +31,7 @@ class KyyNsdManager(context: Context) {
 
         val discListener = object : NsdManager.DiscoveryListener {
             override fun onDiscoveryStarted(regType: String) {}
+            override fun onDiscoveryStopped(serviceType: String) {}
             override fun onServiceFound(service: NsdServiceInfo) {
                 val name = service.serviceName ?: return
                 val brand = if (name.contains("iphone", true) || name.contains("ipad", true)) {
