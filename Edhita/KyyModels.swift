@@ -1,0 +1,201 @@
+import Foundation
+import SwiftUI
+import Network
+
+enum KyyTheme {
+    static let background = Color.white
+    static let surface = Color(red: 0.96, green: 0.96, blue: 0.97)
+    static let border = Color(red: 0.88, green: 0.88, blue: 0.90)
+    static let ink = Color(red: 0.08, green: 0.08, blue: 0.10)
+    static let muted = Color(red: 0.42, green: 0.44, blue: 0.48)
+    static let success = Color(red: 0.08, green: 0.62, blue: 0.36)
+    static let danger = Color(red: 0.86, green: 0.20, blue: 0.24)
+}
+
+enum KyyTab: String, CaseIterable, Identifiable {
+    case home = "Home"
+    case share = "Share"
+    case profile = "Profile"
+    case chat = "Obrolan"
+    case logout = "Logout"
+
+    var id: String { rawValue }
+}
+
+enum DeviceBrand: String, Codable {
+    case ios = "iOS"
+    case android = "Android"
+
+    var systemIcon: String {
+        switch self {
+        case .ios: return "apple.logo"
+        case .android: return "smartphone"
+        }
+    }
+}
+
+struct LocalPeer: Identifiable, Codable, Equatable {
+    let id: String
+    var name: String
+    var brand: DeviceBrand
+    var ipAddress: String
+    var isOnline: Bool
+}
+
+enum MessageKind: String, Codable {
+    case text
+    case voice
+    case media
+}
+
+struct ChatMessage: Identifiable, Codable, Equatable {
+    let id: UUID
+    let peerId: String
+    let senderName: String
+    let isMe: Bool
+    let kind: MessageKind
+    let text: String
+    let filePath: String?
+    let durationSec: Double?
+    let replyToId: UUID?
+    let replyPreview: String?
+    let timestamp: Date
+}
+
+enum CallStatus: String, Codable {
+    case incoming = "Masuk"
+    case outgoing = "Keluar"
+    case missed = "Tak Terjawab"
+    case rejected = "Ditolak"
+    case accepted = "Terhubung"
+}
+
+struct CallRecord: Identifiable, Codable, Equatable {
+    let id: UUID
+    let peerId: String
+    let peerName: String
+    let status: CallStatus
+    let durationSec: Int
+    let timestamp: Date
+}
+
+struct TransferTask: Identifiable, Equatable {
+    let id: String
+    let fileName: String
+    let peerName: String
+    let isUpload: Bool
+    var progress: Double
+    var isCancelled: Bool
+    var isCompleted: Bool
+}
+
+enum KyyStorage {
+    static let rootFolderName = "KYY-SOSIAL"
+
+    static func docsURL() -> URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    }
+
+    static func rootURL() -> URL {
+        let url = docsURL().appendingPathComponent(rootFolderName, isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    static func subfolder(_ name: String) -> URL {
+        let url = rootURL().appendingPathComponent(name, isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    static func prepareAll() {
+        _ = subfolder("RECEIVED_FILES")
+        _ = subfolder("VOICE_NOTES")
+        _ = subfolder("MEDIA")
+        _ = subfolder("PROFILE")
+    }
+
+    @discardableResult
+    static func saveProfileImage(_ data: Data) -> String? {
+        let url = subfolder("PROFILE").appendingPathComponent("avatar.jpg")
+        do {
+            try data.write(to: url, options: .atomic)
+            return url.path
+        } catch {
+            return nil
+        }
+    }
+
+    static func loadProfileImage() -> Data? {
+        let url = subfolder("PROFILE").appendingPathComponent("avatar.jpg")
+        return try? Data(contentsOf: url)
+    }
+
+    static func saveJSON<T: Encodable>(_ value: T, file: String) {
+        let url = rootURL().appendingPathComponent(file)
+        if let data = try? JSONEncoder().encode(value) {
+            try? data.write(to: url, options: .atomic)
+        }
+    }
+
+    static func loadJSON<T: Decodable>(_ type: T.Type, file: String, fallback: T) -> T {
+        let url = rootURL().appendingPathComponent(file)
+        guard let data = try? Data(contentsOf: url),
+              let decoded = try? JSONDecoder().decode(type, from: data) else {
+            return fallback
+        }
+        return decoded
+    }
+}
+
+/// Discovery Bonjour lokal (tanpa internet) untuk mendeteksi peer iOS/Android di LAN yang sama.
+final class KyyP2PManager: ObservableObject {
+    @Published var discoveredPeers: [LocalPeer] = []
+
+    private var listener: NWListener?
+    private var browser: NWBrowser?
+    private let serviceType = "_kyysosial._tcp"
+    private let queue = DispatchQueue(label: "kyy.sosial.p2p")
+
+    func start(deviceName: String) {
+        stop()
+        do {
+            let l = try NWListener(using: .tcp)
+            l.service = NWListener.Service(name: deviceName, type: serviceType)
+            l.stateUpdateHandler = { _ in }
+            l.newConnectionHandler = { conn in conn.start(queue: self.queue) }
+            l.start(queue: queue)
+            listener = l
+        } catch {
+            listener = nil
+        }
+
+        let b = NWBrowser(for: .bonjour(type: serviceType, domain: nil), using: .tcp)
+        b.browseResultsChangedHandler = { [weak self] results, _ in
+            let mapped: [LocalPeer] = results.compactMap { res in
+                guard case let .service(name, _, _, _) = res.endpoint else { return nil }
+                let lower = name.lowercased()
+                let brand: DeviceBrand = (lower.contains("android") || lower.contains("galaxy") || lower.contains("redmi") || lower.contains("oppo")) ? .android : .ios
+                return LocalPeer(
+                    id: "srv_\(name)",
+                    name: name,
+                    brand: brand,
+                    ipAddress: "LAN Bonjour",
+                    isOnline: true
+                )
+            }
+            DispatchQueue.main.async {
+                self?.discoveredPeers = mapped
+            }
+        }
+        b.start(queue: queue)
+        browser = b
+    }
+
+    func stop() {
+        listener?.cancel()
+        listener = nil
+        browser?.cancel()
+        browser = nil
+    }
+}
