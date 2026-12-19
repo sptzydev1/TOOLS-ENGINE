@@ -1,0 +1,20 @@
+workflows:
+  build_android_apk:
+    steps:
+      - git-clone@8: {}
+      - install-missing-android-tools@3: {}
+      - gradle-runner@2:
+          inputs:
+            gradle_file: android/build.gradle.kts
+            gradle_task: assembleDebug assembleRelease
+      - deploy-to-bitrise-io@2:
+          inputs:
+            deploy_path: $BITRISE_DEPLOY_DIR
+      - script@1:
+          title: Copy APK artifacts to BITRISE_DEPLOY_DIR
+          inputs:
+            content: |
+              #!/usr/bin/env bash
+              set -euo pipefail
+              mkdir -p "$BITRISE_DEPLOY_DIR"
+              find android/app/build/outputs/apk -type f -name "*.apk" -exec cp -v {} "$BITRISE_DEPLOY_DIR/" \;
